@@ -30,6 +30,7 @@
     "@rslint/core": "latest",
     "@rstest/adapter-rsbuild": "latest",
     "@rstest/core": "latest",
+    "@solidjs/vite-plugin": "next",
     "@storybook/addon-docs": "latest",
     "@testing-library/dom": "latest",
     "@testing-library/jest-dom": "latest",
@@ -38,9 +39,8 @@
     "happy-dom": "latest",
     "oxfmt": "latest",
     "storybook": "latest",
-    "storybook-solidjs-vite": "latest",
+    "storybook-solidjs-vite": "^11.0.0-next-20261201212654",
     "tailwindcss": "latest",
-    "typescript": "latest",
-    "vite-plugin-solid": "next"
+    "typescript": "latest"
   }
 }
