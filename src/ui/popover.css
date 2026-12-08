@@ -1,0 +1,34 @@
+.status-trigger {
+  anchor-name: --window-status;
+}
+
+.window-status {
+  position: fixed;
+  position-anchor: --window-status;
+  position-area: bottom span-left;
+  margin: 0.5rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--foreground);
+  opacity: 0;
+  transform: translateY(-0.2rem);
+  transition:
+    opacity 150ms,
+    transform 150ms,
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+}
+
+.window-status:popover-open {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@starting-style {
+  .window-status:popover-open {
+    opacity: 0;
+    transform: translateY(-0.2rem);
+  }
+}

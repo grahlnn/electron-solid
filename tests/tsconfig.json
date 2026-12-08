@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "allowJs": true,
     "types": ["@rsbuild/core/types", "node", "@testing-library/jest-dom"]
   },
   "include": ["./", "../src/electron.d.ts"]

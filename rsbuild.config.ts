@@ -19,7 +19,10 @@ export default defineConfig(({ command }) => ({
   },
   output: {
     assetPrefix: "auto",
+    dataUriLimit: 0,
+    injectStyles: false,
   },
+  dev: { lazyCompilation: false },
   server: {
     host: "127.0.0.1",
     port: 3000,

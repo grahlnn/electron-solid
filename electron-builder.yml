@@ -1,0 +1,24 @@
+appId: com.inka.desktop
+productName: Inka
+asar: true
+npmRebuild: false
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+win:
+  target: nsis
+  icon: dist-electron/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: dmg
+  icon: dist-electron/icon.png
+linux:
+  target: AppImage
+  icon: dist-electron/icon.png
+  category: Utility

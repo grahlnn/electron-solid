@@ -1,8 +1,15 @@
 import { withRsbuildConfig } from "@rstest/adapter-rsbuild";
-import { defineConfig } from "@rstest/core";
+import { defineConfig, defineInlineProject } from "@rstest/core";
 
-// Docs: https://rstest.rs/config/
 export default defineConfig({
-  extends: withRsbuildConfig(),
-  setupFiles: ["./tests/rstest.setup.ts"],
+  projects: [
+    defineInlineProject({ name: "node", include: ["tests/*.test.ts"], testEnvironment: "node" }),
+    defineInlineProject({
+      name: "dom",
+      extends: withRsbuildConfig(),
+      include: ["tests/*.test.tsx"],
+      setupFiles: ["./tests/rstest.setup.ts"],
+      testEnvironment: "happy-dom",
+    }),
+  ],
 });

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import Topbar from "../topbar";
+import { WindowStateBoundary } from "../desktop/window-state";
+import Topbar from "../ui/topbar";
 
 const meta = {
   title: "Desktop/Topbar",
@@ -8,4 +9,11 @@ const meta = {
 } satisfies Meta<typeof Topbar>;
 
 export default meta;
-export const Default: StoryObj<typeof meta> = {};
+export const Default: StoryObj<typeof meta> = {
+  args: { commands: [{ label: "About Inka", run: () => {} }] },
+  render: (args) => (
+    <WindowStateBoundary>
+      <Topbar {...args} />
+    </WindowStateBoundary>
+  ),
+};

@@ -1,9 +1,14 @@
 import { expect, rs, test } from "@rstest/core";
 import { ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { prepareBrandedElectron } from "../scripts/branded-electron.mjs";
 import {
   parseDesktopDevConfig,
   parseDevServerUrl,
   runDesktopDev,
+  watchElectronInputs,
 } from "../scripts/desktop-dev-runtime.mts";
 
 class TestChild extends ChildProcess {
@@ -145,4 +150,108 @@ test("I6: an independently signaled Electron process propagates failure", async 
   await expect(desktop.exited).resolves.toBe(1);
   expect(close).toHaveBeenCalledTimes(1);
   expect(electron.kill).not.toHaveBeenCalled();
+});
+
+test("a changed input manifest disconnects Electron and serializes rebuilding before relaunch", async () => {
+  const firstBuild = new TestChild();
+  const rebuild = new TestChild();
+  const first = new TestChild();
+  const second = new TestChild();
+  const running = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let next = 0;
+  let onChange = () => {};
+  const disconnected = Promise.withResolvers<void>();
+  Object.assign(first, { connected: true });
+  first.disconnect = () => {
+    Object.assign(first, { connected: false });
+    disconnected.resolve();
+  };
+  const watcher = { close: rs.fn(), beforeBuild: rs.fn(), afterBuild: rs.fn() };
+  const build = rs
+    .fn(() => firstBuild)
+    .mockReturnValueOnce(firstBuild)
+    .mockReturnValueOnce(rebuild);
+  const launchElectron = () => {
+    const index = next++;
+    running[index].resolve();
+    return [first, second][index];
+  };
+  const run = runDesktopDev({
+    build,
+    launchElectron,
+    watch: (changed) => {
+      onChange = changed;
+      return watcher;
+    },
+    startServer: async () => ({ url: "http://127.0.0.1:3000/", close: async () => {} }),
+  });
+  firstBuild.finish(0);
+  await running[0].promise;
+  onChange();
+  onChange();
+  await disconnected.promise;
+  expect(first.kill).not.toHaveBeenCalled();
+  expect(build).toHaveBeenCalledTimes(1);
+  first.finish(0);
+  // Queue the completion after the runtime has observed the prior exit.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(build).toHaveBeenCalledTimes(2);
+  expect(watcher.beforeBuild).toHaveBeenCalledTimes(1);
+  rebuild.finish(0);
+  await running[1].promise;
+  expect(watcher.afterBuild).toHaveBeenCalledTimes(1);
+  second.finish(0);
+  await expect(run.exited).resolves.toBe(0);
+  expect(watcher.close).toHaveBeenCalledTimes(1);
+});
+
+test("Windows branding stamps content and only edits the temporary executable", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "inka-brand-"));
+  try {
+    const source = path.join(directory, "electron.exe");
+    const icon = path.join(directory, "icon.ico");
+    await writeFile(source, "vendor binary");
+    await writeFile(icon, "icon");
+    const applyBranding = rs.fn(async (file: string) => {
+      await writeFile(file, "branded binary");
+    });
+    const options = { platform: "win32" as const, source, icon, applyBranding };
+    const branded = await prepareBrandedElectron(options);
+    expect(await prepareBrandedElectron(options)).toBe(branded);
+    expect(applyBranding).toHaveBeenCalledTimes(1);
+    expect(applyBranding.mock.calls[0][0]).not.toBe(branded);
+    expect(await readFile(source, "utf8")).toBe("vendor binary");
+    expect(await readFile(branded, "utf8")).toBe("branded binary");
+    await writeFile(icon, "replacement");
+    expect(await prepareBrandedElectron(options)).toBe(branded);
+    expect(applyBranding).toHaveBeenCalledTimes(2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("the filesystem watcher observes manifest changes and tracks newly listed build inputs", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "inka-watch-"));
+  let watcher: ReturnType<typeof watchElectronInputs> | undefined;
+  try {
+    await Promise.all(
+      ["electron", "dist-electron", "src"].map((directory) => mkdir(path.join(root, directory))),
+    );
+    const manifest = path.join(root, "dist-electron", "inputs.json");
+    await writeFile(manifest, JSON.stringify(["electron/main.ts"]));
+    const input = path.join(root, "src", "contract.ts");
+    await writeFile(input, "export {}");
+    let event = Promise.withResolvers<void>();
+    watcher = watchElectronInputs(() => event.resolve(), root);
+    await writeFile(manifest, JSON.stringify(["electron/main.ts", "src/contract.ts"]));
+    await event.promise;
+    watcher.beforeBuild();
+    watcher.afterBuild();
+    event = Promise.withResolvers<void>();
+    await writeFile(input, "export const contract = 1");
+    await event.promise;
+  } finally {
+    watcher?.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

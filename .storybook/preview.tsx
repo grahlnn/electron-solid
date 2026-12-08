@@ -1,1 +1,1 @@
-import "../src/App.css";
+import "../src/app/App.css";

@@ -1,7 +1,7 @@
-import type { ElectronAPI } from "../electron/window-state";
+import type { DesktopAPI } from "./shared/desktop-contract";
 
 declare global {
   interface Window {
-    electronAPI?: ElectronAPI;
+    electronAPI?: DesktopAPI;
   }
 }

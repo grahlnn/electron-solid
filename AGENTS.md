@@ -1,5 +1,5 @@
-# inka
+# Inka
 
-The renderer uses Solid and Tailwind CSS. Electron's main process owns navigation, window state, and native controls. The preload exposes the typed desktop API to the renderer.
+Use Bun and the checked-in lockfile. Run the local checks in `package.json` and keep dev listeners on `127.0.0.1`.
 
-Use the scripts in `package.json` for validation. `bun run dev` starts both Rsbuild and Electron. Keep local listeners on `127.0.0.1`.
+Keep contracts in `src/shared`, native Electron code in `electron`, state machines in `src/core`, and renderer IPC in `src/desktop`. Compose UI in `src/app`. The architecture check enforces the dependency graph.

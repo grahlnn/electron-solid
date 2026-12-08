@@ -2,26 +2,36 @@
   "name": "inka",
   "version": "1.0.0",
   "private": true,
+  "description": "A desktop application template for Electron and Solid",
+  "author": "Inka contributors",
   "type": "module",
+  "main": "dist-electron/main.js",
   "scripts": {
-    "build": "bun run typecheck && rsbuild build && bun scripts/build-electron.mjs && bun scripts/check-arch.mjs --dist",
+    "build": "rsbuild build && bun scripts/build-electron.mjs && bun scripts/check-arch.mjs --dist",
+    "check:all": "bun run fmt:check && bun run lint && bun run typecheck && bun run test && bun run build && bun run build-storybook",
     "build-storybook": "storybook build",
+    "desktop:brand": "bun scripts/build-electron.mjs && bun scripts/branded-electron.mjs",
     "dev": "bun scripts/desktop-dev.mjs",
+    "dist": "electron-builder --publish never",
+    "dist:dir": "electron-builder --dir --publish never",
     "lint": "rslint",
     "preview": "rsbuild preview",
     "storybook": "storybook dev --host 127.0.0.1 -p 6006",
-    "test": "rstest",
+    "test": "rstest run",
+    "test:e2e": "node --test tests/e2e/electron.test.mjs",
     "test:watch": "rstest --watch",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "typecheck": "bun node_modules/typescript/bin/tsc -p tsconfig.json && bun node_modules/typescript/bin/tsc -p electron/tsconfig.json && bun node_modules/typescript/bin/tsc -p tests/tsconfig.json && bun scripts/check-arch.mjs"
   },
   "dependencies": {
+    "@kobalte/core": "2.0.0",
     "@solidjs/web": "next",
     "@xstate/effect": "latest",
     "effect": "latest",
+    "motion": "^15.0.2",
     "solid-js": "next",
-    "xstate": "alpha"
+    "xstate": "^6.0.0-beta.11"
   },
   "devDependencies": {
     "@babel/parser": "7.29.17",
@@ -37,12 +47,22 @@
     "@testing-library/dom": "latest",
     "@testing-library/jest-dom": "latest",
     "@types/node": "latest",
-    "electron": "latest",
+    "@xstate/test": "^2.0.0-beta.6",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "fast-check": "^4.11.0",
     "happy-dom": "latest",
     "oxfmt": "latest",
+    "playwright-core": "^1.65.2",
+    "png-to-ico": "^3.0.2",
+    "rcedit": "^5.0.2",
     "storybook": "latest",
     "storybook-solidjs-vite": "^11.0.1",
     "tailwindcss": "latest",
     "typescript": "latest"
-  }
+  },
+  "productName": "Inka",
+  "trustedDependencies": [
+    "electron"
+  ]
 }

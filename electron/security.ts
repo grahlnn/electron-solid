@@ -1,76 +1,101 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { platform } from "./platform";
 
-type DevelopmentPolicy = Readonly<{
-  mode: "development";
-  origin: string;
-  protocol: "http:" | "https:";
-}>;
-
+export const applicationEntry = "inka://app/index.html";
 export type AppUrlPolicy =
-  | DevelopmentPolicy
-  | Readonly<{ mode: "production"; entryPath: string; windows: boolean }>;
+  | Readonly<{ mode: "development"; origin: string; protocol: "http:" | "https:" }>
+  | Readonly<{ mode: "production" }>;
 
-export function createAppUrlPolicy({
-  devUrl,
-  entryHtml,
-  platform,
-}: {
-  devUrl?: string;
-  entryHtml: string;
-  platform: NodeJS.Platform;
-}): AppUrlPolicy {
-  if (devUrl !== undefined) {
-    const url = new URL(devUrl);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
-      throw new Error("The development URL must use HTTP(S) without credentials");
-    }
-    return { mode: "development", origin: url.origin, protocol: url.protocol };
+export function createAppUrlPolicy(devUrl?: string): AppUrlPolicy {
+  if (devUrl === undefined) return { mode: "production" };
+  const url = new URL(devUrl);
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.hostname !== "127.0.0.1" ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error("The development URL must use HTTP(S) on 127.0.0.1 without credentials");
   }
+  return { mode: "development", origin: url.origin, protocol: url.protocol };
+}
 
-  const windows = platform === "win32";
-  const resolved = (windows ? path.win32 : path.posix).resolve(entryHtml);
-  return { mode: "production", entryPath: windows ? resolved.toLowerCase() : resolved, windows };
+function rendererPath(rawUrl: string): string | undefined {
+  const url = URL.parse(rawUrl);
+  if (url?.protocol !== "inka:" || url.host !== "app" || url.username || url.password) return;
+  // Read the original path before URL normalization removes dot segments.
+  const match = /^inka:\/\/app(\/[^?#]*)?(?:[?#].*)?$/.exec(rawUrl);
+  if (!match) return;
+  try {
+    const decoded = decodeURIComponent(match[1] ?? "/");
+    if (
+      /[\\:]/.test(decoded) ||
+      [...decoded].some(
+        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      ) ||
+      decoded.startsWith("//") ||
+      decoded.split("/").some((part) => part !== "" && /[. ]$/.test(part))
+    )
+      return;
+    return decoded;
+  } catch {
+    return;
+  }
 }
 
 export function isAllowedAppUrl(rawUrl: string, policy: AppUrlPolicy): boolean {
-  try {
-    const url = new URL(rawUrl);
-    if (url.username || url.password) return false;
-    if (policy.mode === "development") {
-      return url.protocol === policy.protocol && url.origin === policy.origin;
-    }
-    if (url.protocol !== "file:" || url.hostname) return false;
+  if (policy.mode === "production") {
+    const pathname = rendererPath(rawUrl);
+    return pathname === "/" || pathname === "/index.html";
+  }
+  const url = URL.parse(rawUrl);
+  return (
+    !!url &&
+    !url.username &&
+    !url.password &&
+    url.protocol === policy.protocol &&
+    url.origin === policy.origin
+  );
+}
 
-    // URL canonicalizes dot segments. Reject a parent hop before comparing the local path.
-    const [rawPath] = rawUrl
-      .trim()
-      .replace(/[\t\r\n]/g, "")
-      .split(/[?#]/, 1);
-    if (/(?:^|[/\\])(?:\.|%2e){2}(?=[/\\]|$)/i.test(rawPath)) return false;
-
-    const localPath = fileURLToPath(url, { windows: policy.windows });
-    return (policy.windows ? localPath.toLowerCase() : localPath) === policy.entryPath;
-  } catch {
-    return false;
+export function resolveRendererFile(rawUrl: string, distDir: string): string | undefined {
+  const pathname = rendererPath(rawUrl);
+  if (!pathname) return;
+  const candidate = path.resolve(distDir, pathname === "/" ? "index.html" : pathname.slice(1));
+  const relative = path.relative(platform.pathKey(distDir), platform.pathKey(candidate));
+  if (
+    relative &&
+    relative !== ".." &&
+    !relative.startsWith(".." + path.sep) &&
+    !path.isAbsolute(relative)
+  ) {
+    return candidate;
   }
 }
 
+export function isAllowedExternalUrl(rawUrl: string): boolean {
+  const url = URL.parse(rawUrl);
+  return (
+    !!url && !url.username && !url.password && ["http:", "https:", "mailto:"].includes(url.protocol)
+  );
+}
+
 export function buildContentSecurityPolicy(
-  policy: DevelopmentPolicy | { mode: "production" },
+  policy: AppUrlPolicy,
   delivery: "header" | "meta" = "header",
 ): string {
   const dev = policy.mode === "development";
   const assets = dev ? policy.origin : "'self'";
-  const webSocket = dev ? policy.origin.replace(/^http/, "ws") : "";
+  const connect = dev ? [policy.origin, policy.origin.replace(/^http/, "ws")].join(" ") : "'none'";
   return [
-    `default-src ${assets}`,
-    `script-src ${assets}`,
-    `style-src ${assets}`,
-    `connect-src ${dev ? `${assets} ${webSocket}` : "'none'"}`,
+    "default-src " + assets,
+    "script-src " + assets,
+    "style-src " + assets,
+    "connect-src " + connect,
     "object-src 'none'",
     "base-uri 'none'",
     "frame-src 'none'",
+    "form-action 'none'",
     ...(delivery === "header" ? ["frame-ancestors 'none'"] : []),
   ].join("; ");
 }

@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { setTimeout } from "node:timers/promises";
+import electron from "electron";
+import { _electron } from "playwright-core";
+
+async function until(read, accept, label, timeout = 10_000) {
+  const deadline = Date.now() + timeout;
+  do {
+    const value = await read();
+    if (accept(value)) return value;
+    await setTimeout(30);
+  } while (Date.now() < deadline);
+  assert.fail("Timed out: " + label);
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === "ESRCH") return false;
+    throw error;
+  }
+}
+
+test(
+  "built Electron loads, enforces CSP and restores window preferences",
+  { timeout: 90_000 },
+  async (t) => {
+    const profile = await mkdtemp(path.join(os.tmpdir(), "inka-e2e-"));
+    const packaged = process.env.INKA_E2E_PACKAGED;
+    let application;
+    let pids = [];
+    const launch = async () => {
+      const env = { ...process.env, INKA_MULTI_WINDOW: "1" };
+      delete env.INKA_CDP_PORT;
+      delete env.INKA_DEV_SERVER_URL;
+      application = await _electron.launch({
+        executablePath: packaged ?? electron,
+        args: [...(packaged ? [] : ["."]), "--user-data-dir=" + profile],
+        env,
+      });
+      await application.context().route("https://**/*", (route) => route.abort());
+      const page = await application.firstWindow();
+      page.on("pageerror", (error) => t.diagnostic("renderer error " + error.stack));
+      page.on("console", (message) => {
+        if (message.type() === "error") t.diagnostic(message.text());
+      });
+      await page
+        .getByRole("heading", { name: "Inka" })
+        .waitFor({ timeout: 10_000 })
+        .catch(async (error) => {
+          t.diagnostic(
+            "Renderer at " + page.url() + ": " + (await page.locator("body").innerText()),
+          );
+          throw error;
+        });
+      const ownerData = await application.evaluate(({ app }) => app.getPath("userData"));
+      assert.equal(path.resolve(ownerData).toLowerCase(), path.resolve(profile).toLowerCase());
+      assert.equal(page.url(), "inka://app/index.html");
+      return page;
+    };
+    const close = async () => {
+      pids = await application.evaluate(({ app }) =>
+        app.getAppMetrics().map((metric) => metric.pid),
+      );
+      await application.close();
+      application = undefined;
+      await until(
+        () => pids.filter(alive),
+        (left) => left.length === 0,
+        "Electron descendants exited",
+      );
+    };
+    const mode = (page) => page.locator("html").getAttribute("data-theme");
+    try {
+      const page = await launch();
+      const csp = await page.evaluate(async () => {
+        const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content;
+        const violations = [];
+        const blocked = new Promise((resolve) => {
+          const listen = (event) => {
+            violations.push(event.effectiveDirective);
+            if (violations.includes("script-src-elem") && violations.includes("style-src-elem")) {
+              document.removeEventListener("securitypolicyviolation", listen);
+              resolve(violations);
+            }
+          };
+          document.addEventListener("securitypolicyviolation", listen);
+          setTimeout(() => resolve(violations), 1000);
+        });
+        const script = document.createElement("script");
+        script.textContent = "window.inlineScriptRan = true";
+        const style = document.createElement("style");
+        style.textContent = "html { --inline-style-ran: yes }";
+        document.head.append(script, style);
+        const policies = await blocked;
+        return {
+          meta,
+          policies,
+          script: window.inlineScriptRan,
+          inlineStyle: getComputedStyle(document.documentElement).getPropertyValue(
+            "--inline-style-ran",
+          ),
+        };
+      });
+      assert.match(csp.meta, /form-action 'none'/);
+      assert.equal(csp.script, undefined);
+      assert.equal(csp.inlineStyle, "");
+      assert(csp.policies.includes("script-src-elem"));
+      assert(csp.policies.includes("style-src-elem"));
+      const response = await application.evaluate(async ({ net }) => {
+        const entry = await net.fetch("inka://app/index.html");
+        return { status: entry.status, policy: entry.headers.get("content-security-policy") };
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.policy, /frame-ancestors 'none'/);
+      const topbar = page.locator("[data-inka-topbar]");
+      assert.match(
+        await topbar.evaluate((node) => getComputedStyle(node, "::after").maskImage),
+        /linear-gradient/,
+      );
+      t.diagnostic("Production protocol, header/meta CSP and Topbar gradient verified");
+
+      const menu = page.getByRole("button", { name: "Application menu" });
+      if (process.platform !== "darwin") {
+        const minimize = page.getByRole("button", { name: "Minimize" });
+        const primaryId = await application.evaluate(
+          ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].id,
+        );
+        await menu.click();
+        const opened = application.waitForEvent("window");
+        await page.getByRole("menuitem", { name: "New window", exact: true }).click();
+        const second = await opened;
+        await second.getByRole("heading", { name: "Inka" }).waitFor();
+        const cascade = await application.evaluate(({ BrowserWindow }, id) => {
+          const primary = BrowserWindow.fromId(id);
+          const secondary = BrowserWindow.getAllWindows().find((window) => window.id !== id);
+          secondary.focus();
+          return [primary.getBounds(), secondary.getBounds()];
+        }, primaryId);
+        assert(cascade[0].x !== cascade[1].x || cascade[0].y !== cascade[1].y);
+        await page.mouse.move(5, 100);
+        await until(
+          () => minimize.evaluate((node) => getComputedStyle(node).opacity),
+          (value) => value === "0.3",
+          "unfocused control",
+        );
+        await minimize.hover();
+        await until(
+          () => minimize.evaluate((node) => getComputedStyle(node).opacity),
+          (value) => value === "1",
+          "hovered control",
+        );
+        await application.evaluate(({ BrowserWindow }, id) => {
+          BrowserWindow.getAllWindows()
+            .find((window) => window.id !== id)
+            .close();
+          BrowserWindow.fromId(id).focus();
+        }, primaryId);
+        t.diagnostic("Unfocused/hover control opacity 0.3 → 1 verified");
+      } else {
+        assert.equal(await page.locator("[data-window-control]").count(), 0);
+      }
+
+      await menu.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.getByRole("menuitem", { name: "Dark theme", exact: true }).click();
+      await until(
+        () => mode(page),
+        (value) => value === "dark",
+        "dark theme via keyboard-opened menu",
+      );
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+t" : "Control+t");
+      await until(
+        () => mode(page),
+        (value) => value === "system",
+        "system theme via shortcut",
+      );
+      await menu.click();
+      await page.getByRole("menuitem", { name: "Light theme", exact: true }).click();
+      await until(
+        () => mode(page),
+        (value) => value === "light",
+        "light theme via menu",
+      );
+      assert.equal(JSON.parse(await readFile(path.join(profile, "theme.json"), "utf8")), "light");
+
+      await page.getByRole("button", { name: "Open dialog" }).click();
+      await page.getByRole("dialog").waitFor();
+      assert(await page.locator("main").evaluate((node) => node.inert));
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+
+      await page.getByRole("button", { name: "Status" }).click();
+      await page.getByText("Launches 1", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+
+      let nativeBounds;
+      if (process.platform === "win32") {
+        nativeBounds = await application.evaluate(({ BrowserWindow, screen }) => {
+          const { x, y } = screen.getPrimaryDisplay().workArea;
+          const window = BrowserWindow.getAllWindows()[0];
+          window.setBounds({ x: x + 24, y: y + 24, width: 820, height: 610 });
+          return window.getNormalBounds();
+        });
+        await until(
+          async () => {
+            try {
+              return JSON.parse(await readFile(path.join(profile, "window.json"), "utf8")).bounds;
+            } catch (error) {
+              if (error.code !== "ENOENT") throw error;
+            }
+          },
+          (value) => JSON.stringify(value) === JSON.stringify(nativeBounds),
+          "stored native bounds",
+        );
+      }
+      await close();
+
+      const restored = await launch();
+      await until(
+        () => mode(restored),
+        (value) => value === "light",
+        "persisted theme on relaunch",
+      );
+      if (nativeBounds) {
+        const actual = await application.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].getNormalBounds(),
+        );
+        // Native Win32 frames can round DIP sizes during creation at fractional display scaling.
+        for (const key of ["x", "y", "width", "height"]) {
+          assert(
+            Math.abs(actual[key] - nativeBounds[key]) <= 5,
+            key + " restored within native rounding",
+          );
+        }
+        assert.deepEqual(
+          JSON.parse(await readFile(path.join(profile, "window.json"), "utf8")).bounds,
+          nativeBounds,
+        );
+      }
+      await restored.getByRole("button", { name: "Status" }).click();
+      await restored.getByText("Launches 2", { exact: true }).waitFor();
+      await close();
+      t.diagnostic(
+        "Theme, window state, SQLite launch count and process shutdown verified across relaunch",
+      );
+    } finally {
+      await application?.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);
+
+test(
+  "development Electron exits when its supervisor IPC channel closes",
+  { timeout: 20_000 },
+  async () => {
+    const profile = await mkdtemp(path.join(os.tmpdir(), "inka-dev-e2e-"));
+    const arrived = Promise.withResolvers();
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end("<!doctype html><title>Inka dev smoke</title>");
+      arrived.resolve();
+    });
+    let child;
+    let exit;
+    try {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const env = {
+        ...process.env,
+        INKA_DEV_SERVER_URL: "http://127.0.0.1:" + server.address().port,
+      };
+      delete env.INKA_CDP_PORT;
+      child = spawn(electron, [".", "--user-data-dir=" + profile], {
+        env,
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
+      });
+      exit = once(child, "exit");
+      await Promise.race([
+        arrived.promise,
+        exit.then(([code]) =>
+          assert.fail("Electron exited before loading the dev page, code " + code),
+        ),
+        setTimeout(10_000, undefined, { ref: false }).then(() =>
+          assert.fail("Electron did not load the dev page"),
+        ),
+      ]);
+      child.disconnect();
+      const [code] = await Promise.race([
+        exit,
+        setTimeout(5000, undefined, { ref: false }).then(() =>
+          assert.fail("Electron remained alive after IPC disconnected"),
+        ),
+      ]);
+      assert.equal(code, 0);
+    } finally {
+      if (child && child.exitCode === null && child.signalCode === null) child.kill();
+      await exit?.catch(() => {});
+      await new Promise((resolve) => server.close(resolve));
+      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);

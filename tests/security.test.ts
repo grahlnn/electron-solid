@@ -1,95 +1,95 @@
-import { describe, expect, test } from "@rstest/core";
+import { expect, test } from "@rstest/core";
+import path from "node:path";
+import os from "node:os";
 import {
+  applicationEntry,
   buildContentSecurityPolicy,
   createAppUrlPolicy,
   isAllowedAppUrl,
+  isAllowedExternalUrl,
+  resolveRendererFile,
 } from "../electron/security";
 
-describe("I1 and I8: the application URL policy", () => {
-  const settings = { entryHtml: "/app/dist/index.html", platform: "linux" } as const;
-  const dev = createAppUrlPolicy({ ...settings, devUrl: "http://127.0.0.1:3000/app" });
-  const prod = createAppUrlPolicy(settings);
-
-  test.each([
-    "http://127.0.0.1:3000.evil.test/",
-    "http://127.0.0.1:30001/",
-    "http://127.0.0.1:3000@evil.test/",
-    "http://user:pass@127.0.0.1:3000/",
-    "https://127.0.0.1:3000/",
-    "ws://127.0.0.1:3000/",
-    "http://localhost:3000/",
-    "file:///app/dist/index.html",
-    "",
-    "/app",
-  ])("rejects a URL outside the dev origin: %s", (url) => {
-    expect(isAllowedAppUrl(url, dev)).toBe(false);
-  });
-
-  test("accepts arbitrary paths on the dev origin and rejects all generated alternate ports", () => {
-    for (let port = 2940; port < 3060; port++) {
-      expect(isAllowedAppUrl(`http://127.0.0.1:${port}/page?q=${port}#anchor`, dev)).toBe(
-        port === 3000,
-      );
-    }
-  });
-
-  test.each([
-    "file:///app/dist/other.html",
-    "file:///app/dist/INDEX.html",
-    "file://attacker/share/evil.html",
-    "file:///app/dist/../index.html",
-    "file:///app/dist/sub/../index.html",
-    "file:///app/dist/%2e%2e/dist/index.html",
-    "file:///app/dist/sub/.%2E/index.html",
-    "file:///app/dist/a%2Findex.html",
-    "http://127.0.0.1:3000/",
-  ])("rejects a URL outside the production entry: %s", (url) => {
+const prod = createAppUrlPolicy();
+const dev = createAppUrlPolicy("https://127.0.0.1:3000");
+const root = path.join(os.tmpdir(), "inka-renderer");
+test("production document policy recognizes the application entry and checks the explicit scheme and host", () => {
+  for (const url of [applicationEntry, "inka://app/", applicationEntry + "?test=1#details"]) {
+    expect(isAllowedAppUrl(url, prod)).toBe(true);
+  }
+  for (const url of [
+    "file:///dist/index.html",
+    "file://server/share/index.html",
+    "\\\\server\\share",
+    "javascript:alert(1)",
+    "data:text/plain,no",
+    "about:blank",
+    "inka://other/index.html",
+    "inka://user@app/index.html",
+    "inka://app:80/index.html",
+    "inka://app/static/app.js",
+  ]) {
     expect(isAllowedAppUrl(url, prod)).toBe(false);
-  });
+  }
+});
 
-  test("handles generated query values and fragments without changing the entry path", () => {
-    for (const value of ["", "../", "?q=#", "%2e%2e", "空 格", "x\\y"]) {
-      const encoded = encodeURIComponent(value);
-      expect(isAllowedAppUrl(`file:///app/dist/index.html?q=${encoded}#${encoded}`, prod)).toBe(
-        true,
-      );
+test("development document policy requires the precise origin and no credentials", () => {
+  expect(isAllowedAppUrl("https://127.0.0.1:3000/path", dev)).toBe(true);
+  for (const url of [
+    "https://127.0.0.1:3001",
+    "https://user@127.0.0.1:3000",
+    "https://127.0.0.1.example.com:3000",
+    "http://127.0.0.1:3000",
+    applicationEntry,
+  ]) {
+    expect(isAllowedAppUrl(url, dev)).toBe(false);
+  }
+  expect(() => createAppUrlPolicy("http://example.com")).toThrow();
+});
+
+test("renderer files admit decoded assets and reject traversal and malformed paths", () => {
+  expect(resolveRendererFile("inka://app/", root)).toBe(path.join(root, "index.html"));
+  expect(resolveRendererFile("inka://app/static/view%20one.js", root)).toBe(
+    path.join(root, "static", "view one.js"),
+  );
+  for (const name of [
+    "../outside",
+    "%2e%2e/outside",
+    "static%2f..%2foutside",
+    "%5c%5chost/share",
+    "%00index.html",
+    "double/..%20/outside",
+    "%",
+    "C:%5cfile",
+  ]) {
+    expect(resolveRendererFile("inka://app/" + name, root)).toBeUndefined();
+    expect(isAllowedAppUrl("inka://app/" + name, prod)).toBe(false);
+  }
+});
+
+test("external scheme policy and CSP stay narrowly scoped", () => {
+  for (const url of ["http://example.com", "https://example.com", "mailto:someone@example.com"]) {
+    expect(isAllowedExternalUrl(url)).toBe(true);
+  }
+  for (const url of [
+    "file:///test.txt",
+    "javascript:alert(1)",
+    "https://user@example.com",
+    applicationEntry,
+  ]) {
+    expect(isAllowedExternalUrl(url)).toBe(false);
+  }
+  for (const policy of [prod, dev]) {
+    const header = buildContentSecurityPolicy(policy);
+    const meta = buildContentSecurityPolicy(policy, "meta");
+    expect(header).toBe(meta + "; frame-ancestors 'none'");
+    expect(header).not.toMatch(/unsafe-|\*/);
+    for (const directive of ["object-src", "base-uri", "frame-src", "form-action"]) {
+      expect(header).toContain(directive + " 'none'");
     }
-  });
-
-  test("normalizes Windows drive paths and rejects UNC and alternate folders", () => {
-    const windows = createAppUrlPolicy({
-      entryHtml: "C:/My App/dist/index.html",
-      platform: "win32",
-    });
-    expect(isAllowedAppUrl("file:///c:/MY%20APP/DIST/INDEX.HTML?test#hash", windows)).toBe(true);
-    expect(isAllowedAppUrl("file://nas/My%20App/dist/index.html", windows)).toBe(false);
-    expect(isAllowedAppUrl("file:////nas/My%20App/dist/index.html", windows)).toBe(false);
-    expect(isAllowedAppUrl("file:///C:/My%20App/dist%2findex.html", windows)).toBe(false);
-    expect(isAllowedAppUrl("file:///D:/My%20App/dist/index.html", windows)).toBe(false);
-  });
-
-  test("keeps CSP directives aligned with the exact app origin and socket", () => {
-    const production = buildContentSecurityPolicy(prod);
-    expect(production.split("; ")).toEqual([
-      "default-src 'self'",
-      "script-src 'self'",
-      "style-src 'self'",
-      "connect-src 'none'",
-      "object-src 'none'",
-      "base-uri 'none'",
-      "frame-src 'none'",
-      "frame-ancestors 'none'",
-    ]);
-    expect(buildContentSecurityPolicy(prod, "meta")).toBe(
-      production.replace("; frame-ancestors 'none'", ""),
-    );
-    expect(buildContentSecurityPolicy(dev)).toContain(
-      "connect-src http://127.0.0.1:3000 ws://127.0.0.1:3000",
-    );
-    const tls = createAppUrlPolicy({ ...settings, devUrl: "https://127.0.0.1:3443" });
-    expect(buildContentSecurityPolicy(tls)).toContain(
-      "connect-src https://127.0.0.1:3443 wss://127.0.0.1:3443",
-    );
-    expect(buildContentSecurityPolicy(dev)).not.toMatch(/unsafe|\*/);
-  });
+  }
+  expect(buildContentSecurityPolicy(dev)).toContain(
+    "connect-src https://127.0.0.1:3000 wss://127.0.0.1:3000",
+  );
+  expect(buildContentSecurityPolicy(prod)).toContain("connect-src 'none'");
 });
