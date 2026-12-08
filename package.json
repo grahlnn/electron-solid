@@ -4,26 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "rsbuild build && bun scripts/build-electron.mjs",
+    "build": "bun run typecheck && rsbuild build && bun scripts/build-electron.mjs && bun scripts/check-arch.mjs --dist",
     "build-storybook": "storybook build",
     "dev": "bun scripts/desktop-dev.mjs",
     "lint": "rslint",
     "preview": "rsbuild preview",
-    "storybook": "storybook dev -p 6006",
+    "storybook": "storybook dev --host 127.0.0.1 -p 6006",
     "test": "rstest",
     "test:watch": "rstest --watch",
     "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check"
+    "fmt:check": "oxfmt --check",
+    "typecheck": "bun node_modules/typescript/bin/tsc -p tsconfig.json && bun node_modules/typescript/bin/tsc -p electron/tsconfig.json && bun node_modules/typescript/bin/tsc -p tests/tsconfig.json && bun scripts/check-arch.mjs"
   },
   "dependencies": {
     "@solidjs/web": "next",
     "@xstate/effect": "latest",
-    "cn": "latest",
     "effect": "latest",
     "solid-js": "next",
     "xstate": "alpha"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.17",
     "@rsbuild/core": "latest",
     "@rsbuild/plugin-solid": "rc",
     "@rsbuild/plugin-tailwindcss": "latest",
@@ -32,6 +33,7 @@
     "@rstest/core": "latest",
     "@solidjs/vite-plugin": "next",
     "@storybook/addon-docs": "latest",
+    "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "latest",
     "@testing-library/jest-dom": "latest",
     "@types/node": "latest",

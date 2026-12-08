@@ -1,18 +1,33 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { WindowState } from "./window-state";
+import type { ElectronAPI, WindowState } from "./window-state";
 
-contextBridge.exposeInMainWorld("electronAPI", {
-  platform: process.platform,
-  electronVersion: process.versions.electron,
+const electronAPI: ElectronAPI = {
   minimize: () => ipcRenderer.invoke("window:minimize"),
   toggleMaximize: () => ipcRenderer.invoke("window:toggle-maximize"),
   close: () => ipcRenderer.invoke("window:close"),
-  onWindowState: (callback: (state: WindowState) => void) => {
+  onWindowState: (callback) => {
+    let active = true;
+    let receivedUpdate = false;
     const listener = (_event: Electron.IpcRendererEvent, state: WindowState) => {
-      callback(state);
+      receivedUpdate = true;
+      if (active) callback(state);
     };
     ipcRenderer.on("window:state", listener);
-    ipcRenderer.send("window:observe");
-    return () => ipcRenderer.removeListener("window:state", listener);
+    const initial: Promise<WindowState | undefined> = ipcRenderer.invoke("window:get-state");
+    void initial.then(
+      (state) => {
+        if (active && !receivedUpdate && state) callback(state);
+      },
+      () => {
+        // The document can close while the initial IPC request is pending.
+      },
+    );
+    return () => {
+      if (!active) return;
+      active = false;
+      ipcRenderer.removeListener("window:state", listener);
+    };
   },
-});
+};
+
+contextBridge.exposeInMainWorld("electronAPI", electronAPI);

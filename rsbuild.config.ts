@@ -1,10 +1,22 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginSolid } from "@rsbuild/plugin-solid";
 import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss";
+import { buildContentSecurityPolicy } from "./electron/security";
 
-// Docs: https://rsbuild.rs/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [pluginSolid(), pluginTailwindcss()],
+  html: {
+    title: "inka",
+    meta:
+      command === "build"
+        ? {
+            "Content-Security-Policy": {
+              "http-equiv": "Content-Security-Policy",
+              content: buildContentSecurityPolicy({ mode: "production" }, "meta"),
+            },
+          }
+        : undefined,
+  },
   output: {
     assetPrefix: "auto",
   },
@@ -14,4 +26,4 @@ export default defineConfig({
     strictPort: true,
     open: false,
   },
-});
+}));

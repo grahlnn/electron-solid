@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["@rsbuild/core/types", "node", "@testing-library/jest-dom"]
   },
-  "include": ["./"]
+  "include": ["./", "../src/electron.d.ts"]
 }

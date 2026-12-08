@@ -1,13 +1,6 @@
-import { cn } from "cn";
 import { createSignal, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { WindowState } from "../electron/window-state";
 import electronIcon from "./assets/electron-icon.png";
-import { windowGlassClassName } from "./window-glass";
-
-const dragRegion = "ink-app-region-drag [app-region:drag] [-webkit-app-region:drag]";
-const controlRegion =
-  "ink-app-region-no-drag [app-region:no-drag] [-webkit-app-region:no-drag] select-none";
 
 type WindowControlProps = {
   label: string;
@@ -18,33 +11,19 @@ type WindowControlProps = {
 };
 
 function WindowControl(props: WindowControlProps) {
+  const close = props.close;
   return (
-    <div
-      class={cn(!props.focused && "opacity-30 hover:opacity-100", "transition-all duration-300")}
+    <button
+      type="button"
+      aria-label={props.label}
+      title={props.label}
+      class="flex h-8 w-11.5 items-center justify-center text-[#090909] transition duration-300 dark:text-[#f6f6f6] [-webkit-app-region:no-drag] hover:opacity-100 not-hover:opacity-60 data-[unfocused]:not-hover:opacity-30 not-data-[close]:hover:bg-black/5 dark:not-data-[close]:hover:bg-white/5 data-[close]:hover:bg-[#e81123] data-[close]:hover:text-[#f0f0f0]"
+      data-unfocused={props.focused ? undefined : ""}
+      data-close={close ? "" : undefined}
+      onClick={() => props.onClick()}
     >
-      <button
-        type="button"
-        aria-label={props.label}
-        title={props.label}
-        class={cn(
-          "h-8 w-11.5 flex items-center justify-center",
-          "opacity-60 hover:opacity-100",
-          "text-[#090909] dark:text-[#f6f6f6] transition-all pointer-events-auto",
-          controlRegion,
-          props.close
-            ? "hover:bg-(--hover-bg-color) hover:text-(--hover-text-color)"
-            : "hover:bg-black/5 dark:hover:bg-white/5",
-        )}
-        style={
-          props.close
-            ? { "--hover-bg-color": "#e81123", "--hover-text-color": "#f0f0f0" }
-            : undefined
-        }
-        onClick={() => props.onClick()}
-      >
-        {props.children}
-      </button>
-    </div>
+      {props.children}
+    </button>
   );
 }
 
@@ -104,9 +83,14 @@ function CloseIcon() {
 }
 
 export default function Topbar() {
-  const [state, setState] = createSignal<WindowState>({ focused: true, maximized: false });
-
-  onSettled(() => window.electronAPI?.onWindowState(setState));
+  const [focused, setFocused] = createSignal(true);
+  const [maximized, setMaximized] = createSignal(false);
+  onSettled(() =>
+    window.electronAPI?.onWindowState((state) => {
+      setFocused(state.focused);
+      setMaximized(state.maximized);
+    }),
+  );
 
   const minimize = () => void window.electronAPI?.minimize();
   const toggleMaximize = () => void window.electronAPI?.toggleMaximize();
@@ -114,47 +98,39 @@ export default function Topbar() {
 
   return (
     <header
-      class={cn("flex flex-none relative w-full h-8 z-[100] select-none", windowGlassClassName)}
+      class="relative z-100 flex h-8 w-full flex-none select-none before:absolute before:inset-0 before:-z-10 before:bg-linear-to-b before:from-[var(--app-bg)] before:to-[var(--app-bg)]/60 before:transition-colors before:duration-500 after:absolute after:inset-0 after:-z-10 after:backdrop-blur-[16px] after:[mask-image:linear-gradient(to_bottom,rgba(0,0,0,1)_0%,rgba(0,0,0,0)_100%)]"
       data-ink-topbar="true"
     >
-      <div
-        class={cn(
-          "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] w-full h-full",
-          !state().focused && "opacity-30",
-          "transition duration-300 ease-in-out",
-        )}
-      >
-        <div class={cn("flex min-w-0 justify-start pl-1")} data-ink-topbar-left="true">
-          <div class={cn("flex h-full shrink-0 items-center px-1", dragRegion)}>
-            <img
-              src={electronIcon}
-              alt="Electron"
-              class={cn("size-4 shrink-0")}
-              draggable={false}
-            />
+      <div class="grid h-full w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div class="flex min-w-0 justify-start pl-1" data-ink-topbar-left="true">
+          <div
+            class="flex h-full shrink-0 items-center px-1 transition duration-300 [-webkit-app-region:drag] data-[unfocused]:opacity-30"
+            data-unfocused={focused() ? undefined : ""}
+          >
+            <img src={electronIcon} alt="Electron" class="size-4 shrink-0" draggable={false} />
           </div>
-          <div class={cn("h-full flex-1", dragRegion)} />
+          <div class="h-full flex-1 [-webkit-app-region:drag]" />
         </div>
 
-        <div class={cn("flex min-w-0 justify-center", dragRegion)} data-ink-topbar-middle="true" />
+        <div
+          class="flex min-w-0 justify-center [-webkit-app-region:drag]"
+          data-ink-topbar-middle="true"
+        />
 
-        <div class={cn("flex justify-end")} data-ink-topbar-right="true">
-          <div class={cn("h-full flex-1", dragRegion)} />
-          <div
-            class={cn(controlRegion, "flex items-center z-9999 relative transition duration-300")}
-            data-ink-window-controls="windows"
-          >
-            <WindowControl label="Minimize" onClick={minimize} focused={state().focused}>
+        <div class="flex justify-end" data-ink-topbar-right="true">
+          <div class="h-full flex-1 [-webkit-app-region:drag]" />
+          <div class="relative z-10 flex items-center [-webkit-app-region:no-drag]">
+            <WindowControl label="Minimize" onClick={minimize} focused={focused()}>
               <MinimizeIcon />
             </WindowControl>
             <WindowControl
-              label={state().maximized ? "Restore" : "Maximize"}
+              label={maximized() ? "Restore" : "Maximize"}
               onClick={toggleMaximize}
-              focused={state().focused}
+              focused={focused()}
             >
-              <MaximizeIcon maximized={state().maximized} />
+              <MaximizeIcon maximized={maximized()} />
             </WindowControl>
-            <WindowControl label="Close" onClick={close} focused={state().focused} close>
+            <WindowControl label="Close" onClick={close} focused={focused()} close>
               <CloseIcon />
             </WindowControl>
           </div>

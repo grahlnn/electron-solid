@@ -2,14 +2,6 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
-    "module": "CommonJS",
-    "verbatimModuleSyntax": false,
-    "outDir": "../dist-electron",
-    "rootDir": ".",
-    "noEmit": false,
-    "noEmitOnError": true,
-    "allowImportingTsExtensions": false,
-    "esModuleInterop": true,
     "types": ["node", "electron"]
   },
   "include": ["*.ts"]

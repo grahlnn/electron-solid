@@ -1,25 +1,5 @@
-# AGENTS.md
+# inka
 
-## Commands
+The renderer uses Solid and Tailwind CSS. Electron's main process owns navigation, window state, and native controls. The preload exposes the typed desktop API to the renderer.
 
-- `bun run dev` - Start the dev server
-- `bun run build` - Build the app for production
-- `bun run preview` - Preview the production build locally
-
-## Docs
-
-- Rsbuild: https://rsbuild.rs/llms.txt
-- Rspack: https://rspack.rs/llms.txt
-- Rstest: https://rstest.rs/llms.txt
-- Rslint: https://rslint.rs/llms.txt
-
-## Tools
-
-### Rstest
-
-- Run `bun run test` to run tests
-- Run `bun run test:watch` to run tests in watch mode
-
-### Rslint
-
-- Run `bun run lint` to lint your code
+Use the scripts in `package.json` for validation. `bun run dev` starts both Rsbuild and Electron. Keep local listeners on `127.0.0.1`.
