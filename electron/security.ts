@@ -1,3 +1,4 @@
+import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { platform } from "./platform";
 
@@ -62,14 +63,27 @@ export function resolveRendererFile(rawUrl: string, distDir: string): string | u
   const pathname = rendererPath(rawUrl);
   if (!pathname) return;
   const candidate = path.resolve(distDir, pathname === "/" ? "index.html" : pathname.slice(1));
-  const relative = path.relative(platform.pathKey(distDir), platform.pathKey(candidate));
-  if (
+  if (isInsideDirectory(distDir, candidate)) return candidate;
+}
+
+function isInsideDirectory(directory: string, file: string) {
+  const relative = path.relative(platform.pathKey(directory), platform.pathKey(file));
+  return (
     relative &&
     relative !== ".." &&
     !relative.startsWith(".." + path.sep) &&
     !path.isAbsolute(relative)
-  ) {
-    return candidate;
+  );
+}
+
+export async function findRendererFile(rawUrl: string, distDir: string) {
+  const candidate = resolveRendererFile(rawUrl, distDir);
+  if (!candidate) return;
+  try {
+    const [directory, file] = await Promise.all([realpath(distDir), realpath(candidate)]);
+    if (isInsideDirectory(directory, file) && (await stat(file)).isFile()) return file;
+  } catch {
+    return;
   }
 }
 

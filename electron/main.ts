@@ -11,7 +11,6 @@ import {
   shell,
 } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
-import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -29,9 +28,9 @@ import {
   applicationEntry,
   buildContentSecurityPolicy,
   createAppUrlPolicy,
+  findRendererFile,
   isAllowedAppUrl,
   isAllowedExternalUrl,
-  resolveRendererFile,
 } from "./security";
 import type { SQLiteMethods } from "./sqlite-worker";
 import { windowBoundsStore } from "./window-bounds";
@@ -89,6 +88,9 @@ else {
 }
 
 async function start(userData: string, log: ReturnType<typeof installCrashLog>) {
+  if (policy.mode === "production" && !(await findRendererFile(applicationEntry, dist))) {
+    throw new Error("Missing production renderer entry: " + applicationEntry);
+  }
   platform.initialize(app);
   configureSession();
   const windows = new Map<BrowserWindow, ReturnType<typeof createWindowBinding>>();
@@ -188,7 +190,7 @@ async function start(userData: string, log: ReturnType<typeof installCrashLog>) 
     const areas = screen.getAllDisplays().map((display) => display.workArea);
     const width = Math.min(1280, primary.width);
     const height = Math.min(800, primary.height);
-    const restored = await boundsStore.restore(areas, {
+    const restored = await boundsStore.restore(areas.length ? areas : [primary], {
       x: primary.x + Math.floor((primary.width - width) / 2),
       y: primary.y + Math.floor((primary.height - height) / 2),
       width,
@@ -202,7 +204,9 @@ async function start(userData: string, log: ReturnType<typeof installCrashLog>) 
       ? offsetWindowPosition(
           parentBounds,
           workArea,
-          [...windows.keys()].map((window) => window.getNormalBounds()),
+          [...windows.keys()]
+            .filter((window) => !window.isDestroyed())
+            .map((window) => window.getNormalBounds()),
         )
       : restored.bounds;
     const window = new BrowserWindow({
@@ -325,20 +329,11 @@ function configureSession() {
     return;
   }
   current.protocol.handle("inka", async ({ url, method }) => {
-    const file = method === "GET" || method === "HEAD" ? resolveRendererFile(url, dist) : undefined;
+    const file =
+      method === "GET" || method === "HEAD" ? await findRendererFile(url, dist) : undefined;
     if (!file) return new Response(null, { status: 404 });
     try {
-      const [realRoot, realFile] = await Promise.all([realpath(dist), realpath(file)]);
-      const relative = path.relative(platform.pathKey(realRoot), platform.pathKey(realFile));
-      if (
-        !relative ||
-        relative === ".." ||
-        relative.startsWith(".." + path.sep) ||
-        path.isAbsolute(relative)
-      ) {
-        return new Response(null, { status: 404 });
-      }
-      const response = await net.fetch(pathToFileURL(realFile).href, { method });
+      const response = await net.fetch(pathToFileURL(file).href, { method });
       const headers = new Headers(response.headers);
       headers.set("Content-Security-Policy", csp);
       headers.set("X-Content-Type-Options", "nosniff");

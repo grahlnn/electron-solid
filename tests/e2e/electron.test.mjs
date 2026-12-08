@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -118,10 +118,17 @@ test(
       assert(csp.policies.includes("style-src-elem"));
       const response = await application.evaluate(async ({ net }) => {
         const entry = await net.fetch("inka://app/index.html");
-        return { status: entry.status, policy: entry.headers.get("content-security-policy") };
+        const directory = await net.fetch("inka://app/static");
+        const directoryHead = await net.fetch("inka://app/static/", { method: "HEAD" });
+        return {
+          status: entry.status,
+          policy: entry.headers.get("content-security-policy"),
+          directories: [directory.status, directoryHead.status],
+        };
       });
       assert.equal(response.status, 200);
       assert.match(response.policy, /frame-ancestors 'none'/);
+      assert.deepEqual(response.directories, [404, 404]);
       const topbar = page.locator("[data-inka-topbar]");
       assert.match(
         await topbar.evaluate((node) => getComputedStyle(node, "::after").maskImage),
@@ -256,6 +263,52 @@ test(
     } finally {
       await application?.close();
       await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);
+
+test(
+  "an absent production renderer entry logs the startup error and exits 1",
+  { timeout: 15_000 },
+  async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "inka-missing-renderer-"));
+    const profile = path.join(root, "profile");
+    let child;
+    let exit;
+    try {
+      const bundle = path.join(root, "dist-electron");
+      await mkdir(bundle);
+      await mkdir(path.join(root, "dist"));
+      await writeFile(
+        path.join(root, "package.json"),
+        JSON.stringify({
+          name: "inka-missing-renderer",
+          type: "module",
+          main: "dist-electron/main.js",
+        }),
+      );
+      await copyFile(path.resolve("dist-electron/main.js"), path.join(bundle, "main.js"));
+      const env = { ...process.env };
+      delete env.INKA_DEV_SERVER_URL;
+      delete env.INKA_CDP_PORT;
+      child = spawn(electron, [root, "--user-data-dir=" + profile], { env, stdio: "ignore" });
+      exit = once(child, "exit");
+      const [code] = await Promise.race([
+        exit,
+        setTimeout(5000, undefined, { ref: false }).then(() =>
+          assert.fail("Missing entry did not fail at startup"),
+        ),
+      ]);
+      assert.equal(code, 1);
+      const entry = JSON.parse(
+        (await readFile(path.join(profile, "logs", "crash.jsonl"), "utf8")).trim(),
+      );
+      assert.equal(entry.kind, "startup");
+      assert.match(entry.error, /Missing production renderer entry: inka:\/\/app\/index\.html/);
+    } finally {
+      if (child && child.exitCode === null && child.signalCode === null) child.kill();
+      await exit?.catch(() => {});
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   },
 );

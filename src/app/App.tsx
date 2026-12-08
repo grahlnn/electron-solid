@@ -1,10 +1,10 @@
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { configureRefresh } from "solid-js/refresh";
 import { createAppSession } from "../core/app-session/machine";
 import { CoalescingTask } from "../core/scheduling/coalescing";
-import { desktop } from "../desktop";
-import { useTheme, useWindowState, WindowStateBoundary } from "../desktop/window-state";
-import type { ThemeMode } from "../shared/desktop-contract";
+import { reportDesktopError } from "../desktop";
+import { useDesktop, useTheme, useWindowState, WindowStateBoundary } from "../desktop/window-state";
+import type { DesktopAPI, ThemeMode } from "../shared/desktop-contract";
 import { animateElement } from "../ui/animation";
 import { createObservedValue } from "../ui/dom";
 import Topbar from "../ui/topbar";
@@ -14,9 +14,10 @@ import "./App.css";
 
 type Session = ReturnType<typeof createAppSession>;
 type Actor = Awaited<ReturnType<Session["actor"]>>;
+type RefreshSession = { desktop: DesktopAPI; session: Session };
 const hot = import.meta.webpackHot;
-let parked = (hot?.data as { session?: Session } | undefined)?.session;
-let current: Session | undefined;
+let parked = (hot?.data as { session?: RefreshSession } | undefined)?.session;
+let current: RefreshSession | undefined;
 let retainOnRefresh = false;
 
 if (hot) {
@@ -28,15 +29,20 @@ if (hot) {
 }
 
 function DesktopSession() {
+  const desktop = useDesktop();
+  if (parked && parked.desktop !== desktop) {
+    void parked.session.dispose().catch(reportDesktopError);
+    parked = undefined;
+  }
   const session =
-    parked ??
+    parked?.session ??
     createAppSession(async (mode, signal) => {
       signal.throwIfAborted();
-      await desktop().setTheme(mode);
+      await desktop.setTheme(mode);
       signal.throwIfAborted();
     });
   parked = undefined;
-  current = session;
+  if (hot) current = { desktop, session };
   const [actor, setActor] = createSignal<Actor>();
   onSettled(() => {
     let active = true;
@@ -45,14 +51,14 @@ function DesktopSession() {
         if (active) setActor(actor);
       },
       (error: unknown) => {
-        if (active) reportError(error);
+        if (active) reportDesktopError(error);
       },
     );
     return () => {
       active = false;
       if (!retainOnRefresh) {
-        if (current === session) current = undefined;
-        void session.dispose().catch(reportError);
+        if (current?.session === session) current = undefined;
+        void session.dispose().catch(reportDesktopError);
       }
     };
   });
@@ -64,22 +70,23 @@ function DesktopSession() {
 }
 
 function DesktopView(props: { actor: Actor }) {
-  const actor = props.actor;
+  const actor = untrack(() => props.actor);
+  const desktop = useDesktop();
   const snapshot = createObservedValue(
     (publish) => actor.subscribe(publish),
     () => actor.getSnapshot(),
   );
   const [launchCount, setLaunchCount] = createSignal<number>();
   const refreshStatus = new CoalescingTask(async () => {
-    setLaunchCount(await desktop().readLaunchCount());
+    setLaunchCount(await desktop.readLaunchCount());
   });
-  const theme = useTheme();
-  const windowState = useWindowState();
+  const { themeMode } = useTheme();
+  const { canOpenWindow } = useWindowState();
   const overlay = () => snapshot()?.context.overlay;
   const modes: readonly ThemeMode[] = ["system", "light", "dark"];
   const send = (event: Parameters<Actor["send"]>[0]) => actor.send(event);
   const setTheme = (mode: ThemeMode) => send({ type: "SET_THEME", mode });
-  const commands = () =>
+  const commands = createMemo(() =>
     applicationCommands(
       {
         setTheme,
@@ -87,7 +94,7 @@ function DesktopView(props: { actor: Actor }) {
           setTheme(
             modes[
               (modes.indexOf(
-                snapshot()?.matches("updating") ? snapshot()!.context.requested : theme().themeMode,
+                snapshot()?.matches("updating") ? snapshot()!.context.requested : themeMode(),
               ) +
                 1) %
                 modes.length
@@ -95,22 +102,24 @@ function DesktopView(props: { actor: Actor }) {
           ),
         toggleCommands: () => send({ type: "TOGGLE_COMMANDS" }),
         openWindow: () => {
-          void desktop().openWindow().catch(reportError);
+          void desktop.openWindow().catch(reportDesktopError);
         },
         close: () => {
-          void desktop().close().catch(reportError);
+          void desktop.close().catch(reportDesktopError);
         },
       },
-      windowState().canOpenWindow,
-    );
+      canOpenWindow(),
+    ),
+  );
 
   onSettled(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       if (event.key === "Escape" && overlay()) send({ type: "DISMISS" });
       else routeApplicationCommand(event, commands());
     };
     window.addEventListener("keydown", onKey);
-    const unobserve = desktop().onBeforeClose(() => {
+    const unobserve = desktop.onBeforeClose(() => {
       send({ type: "DISMISS" });
       return true;
     });
@@ -127,7 +136,7 @@ function DesktopView(props: { actor: Actor }) {
           commands={commands()}
           launchCount={launchCount()}
           onStatusOpen={() => {
-            void refreshStatus.request(undefined).catch(reportError);
+            void refreshStatus.request(undefined).catch(reportDesktopError);
           }}
         />
         <Show when={snapshot()?.matches("error")}>

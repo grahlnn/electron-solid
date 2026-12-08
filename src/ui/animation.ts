@@ -1,16 +1,17 @@
 import { animate } from "motion";
 import { createRenderEffect, createSignal } from "solid-js";
-import { bindElement, toDOMStyle } from "./dom";
-
-let reducedMotion: (() => boolean) | undefined;
+import { bindElement, createObservedValue, toDOMStyle } from "./dom";
 
 export function prefersReducedMotion() {
   if (typeof window === "undefined" || !window.matchMedia) return () => false;
-  if (reducedMotion) return reducedMotion;
   const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const [reduced, setReduced] = createSignal(media.matches);
-  media.addEventListener("change", (event) => setReduced(event.matches));
-  return (reducedMotion = reduced);
+  return createObservedValue(
+    (publish) => {
+      media.addEventListener("change", publish);
+      return () => media.removeEventListener("change", publish);
+    },
+    () => media.matches,
+  );
 }
 
 export function animateElement(

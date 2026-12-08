@@ -12,7 +12,9 @@ export async function retryFileOperation<T>(
       return await operation();
     } catch (error) {
       const { code } = error as NodeJS.ErrnoException;
-      if (!retry || (code !== "EPERM" && code !== "EBUSY") || attempt === 5) throw error;
+      if (!retry || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") || attempt === 5) {
+        throw error;
+      }
       await setTimeout(8 * 2 ** attempt);
     }
   }

@@ -1,8 +1,9 @@
 import type { Rectangle } from "electron";
 
-export function fitWindow(bounds: Rectangle, workArea: Rectangle): Rectangle {
-  const width = Math.min(Math.max(800, bounds.width), workArea.width);
-  const height = Math.min(Math.max(600, bounds.height), workArea.height);
+export function fitWindow(bounds: Rectangle, workArea?: Rectangle): Rectangle {
+  const width = Math.min(Math.max(800, bounds.width), workArea?.width ?? Infinity);
+  const height = Math.min(Math.max(600, bounds.height), workArea?.height ?? Infinity);
+  if (!workArea) return { ...bounds, width, height };
   return {
     x: Math.min(Math.max(workArea.x, bounds.x), workArea.x + workArea.width - width),
     y: Math.min(Math.max(workArea.y, bounds.y), workArea.y + workArea.height - height),

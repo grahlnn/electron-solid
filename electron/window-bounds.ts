@@ -27,6 +27,7 @@ function isGeometry(value: unknown): value is Geometry {
 }
 
 export function recoverWindowBounds(bounds: Rectangle, workAreas: readonly Rectangle[]) {
+  if (workAreas.length === 0) return fitWindow(bounds);
   const distance = (area: Rectangle) => {
     const cx = bounds.x + bounds.width / 2;
     const cy = bounds.y + bounds.height / 2;
@@ -69,6 +70,7 @@ export function windowBoundsStore(filename: string, report: (error: unknown) => 
     },
     track(window: BrowserWindow) {
       const capture = () => {
+        if (window.isDestroyed()) return;
         if (window.isMinimized()) return;
         latest = { bounds: window.getNormalBounds(), maximized: window.isMaximized() };
         clearTimeout(timer);

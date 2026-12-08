@@ -174,6 +174,23 @@ test("geometry recovers into a surviving work area and cascades away from existi
       maximized: true,
     });
     expect((await store.restore([primary], offscreen)).bounds.x).toBe(0);
+    expect(recoverWindowBounds({ ...offscreen, width: 12, height: 40 }, [])).toEqual({
+      ...offscreen,
+      width: 800,
+      height: 600,
+    });
+    window.destroyed = true;
+    window.isMinimized = () => {
+      throw new Error("Native window was destroyed");
+    };
+    window.getNormalBounds = () => {
+      throw new Error("Native window was destroyed");
+    };
+    for (const event of ["move", "resize", "maximize", "unmaximize"]) {
+      expect(() => window.emit(event)).not.toThrow();
+    }
+    await store.drain();
+    expect((await store.restore([area, primary], offscreen)).bounds).toEqual(window.bounds);
     const placed = offsetWindowPosition(window.bounds, area, [window.bounds]);
     expect(placed.x >= area.x && placed.x + placed.width <= area.x + area.width).toBe(true);
     expect(placed).not.toEqual(window.bounds);
@@ -240,6 +257,7 @@ test("main validates the IPC owner and defers close, denies permissions and focu
   try {
     rs.resetModules();
     rs.stubEnv("INKA_DEV_SERVER_URL", "http://127.0.0.1:33123/");
+    rs.stubEnv("INKA_MULTI_WINDOW", "1");
     const ready = Promise.withResolvers<void>();
     const app = Object.assign(new EventEmitter(), {
       isPackaged: false,
@@ -302,7 +320,8 @@ test("main validates the IPC owner and defers close, denies permissions and focu
       protocol: { registerSchemesAsPrivileged: rs.fn() },
       screen: {
         getPrimaryDisplay: () => ({ workArea: area }),
-        getAllDisplays: () => [{ workArea: area }],
+        getAllDisplays: () => [],
+        getDisplayMatching: () => ({ workArea: area }),
       },
     }));
     await import("../electron/main");
@@ -332,6 +351,16 @@ test("main validates the IPC owner and defers close, denies permissions and focu
     const answer = rs.fn();
     setPermissionRequestHandler.mock.calls[0][0](null, "camera", answer);
     expect(answer).toHaveBeenCalledWith(false);
+    const open = handlers.get("window:open")!;
+    await open({ sender, senderFrame: sender.mainFrame });
+    expect(windows).toHaveLength(2);
+    const secondary = windows[1];
+    secondary.destroyed = true;
+    secondary.getNormalBounds = () => {
+      throw new Error("Native window was destroyed");
+    };
+    await open({ sender, senderFrame: sender.mainFrame });
+    expect(windows).toHaveLength(3);
     handlers.get("window:close")!({ sender, senderFrame: sender.mainFrame });
     expect(window.close).not.toHaveBeenCalled();
     await setImmediate();

@@ -1,10 +1,12 @@
 import { expect, test } from "@rstest/core";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import {
   applicationEntry,
   buildContentSecurityPolicy,
   createAppUrlPolicy,
+  findRendererFile,
   isAllowedAppUrl,
   isAllowedExternalUrl,
   resolveRendererFile,
@@ -30,6 +32,21 @@ test("production document policy recognizes the application entry and checks the
     "inka://app/static/app.js",
   ]) {
     expect(isAllowedAppUrl(url, prod)).toBe(false);
+  }
+});
+
+test("renderer protocol target must be a real regular file under the dist directory", async () => {
+  const dist = await mkdtemp(path.join(os.tmpdir(), "inka-protocol-"));
+  try {
+    await mkdir(path.join(dist, "static"));
+    const index = path.join(dist, "index.html");
+    await writeFile(index, "<!doctype html>");
+    expect(await findRendererFile(applicationEntry, dist)).toBe(await realpath(index));
+    expect(await findRendererFile("inka://app/static", dist)).toBeUndefined();
+    expect(await findRendererFile("inka://app/static/", dist)).toBeUndefined();
+    expect(await findRendererFile("inka://app/missing.js", dist)).toBeUndefined();
+  } finally {
+    await rm(dist, { recursive: true, force: true });
   }
 });
 

@@ -26,7 +26,7 @@ const layer = (file) =>
 
 function visit(node, check, parent) {
   if (!node || typeof node.type !== "string") return;
-  check(node, parent);
+  if (check(node, parent) === false) return;
   for (const child of Object.values(node)) {
     if (Array.isArray(child)) {
       for (const item of child) visit(item, check, node);
@@ -175,6 +175,52 @@ export function checkArchitecture(files) {
   return violations;
 }
 
+const functionTypes = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "ObjectMethod",
+  "ClassMethod",
+  "ClassPrivateMethod",
+]);
+
+export function verifyTopbarScript(entry) {
+  const tree = parse(entry);
+  let hasHeader = false;
+  let hasControl = false;
+  let focusEffects = 0;
+  visit(tree, (node) => {
+    if (node.type === "StringLiteral" && node.value.startsWith("<")) {
+      if (node.value.includes("data-inka-topbar")) hasHeader = /\bclass=/.test(node.value);
+      if (node.value.includes("data-window-control")) hasControl = /\bclass=/.test(node.value);
+    }
+    if (!functionTypes.has(node.type)) return;
+    const attributes = new Set();
+    visit(node.body, (child, parent) => {
+      if (functionTypes.has(child.type)) return false;
+      if (
+        child.type === "StringLiteral" &&
+        parent?.type === "CallExpression" &&
+        parent.arguments[1] === child
+      )
+        attributes.add(child.value);
+      if (
+        child.type === "MemberExpression" &&
+        ["className", "classList"].includes(child.property.name ?? child.property.value)
+      ) {
+        attributes.add("class");
+      }
+    });
+    if (!attributes.has("data-unfocused")) return;
+    focusEffects++;
+    assert(!attributes.has("class"), "Topbar focus updates a runtime class");
+  });
+  assert(
+    hasHeader && hasControl && focusEffects > 0,
+    "Missing Topbar static templates or focus binding",
+  );
+}
+
 function verifyDist() {
   const readAssets = (pattern) =>
     [...new Bun.Glob(pattern).scanSync("dist")]
@@ -189,39 +235,7 @@ function verifyDist() {
   );
   const entry = readAssets("static/js/*.js").find((script) => script.includes("data-inka-topbar"));
   assert(entry, "Missing compiled Topbar");
-  const tree = parse(entry);
-  let hasHeader = false;
-  let hasControl = false;
-  let focusEffects = 0;
-  visit(tree, (node) => {
-    if (node.type === "StringLiteral" && node.value.startsWith("<")) {
-      if (node.value.includes("data-inka-topbar")) hasHeader = /\bclass=/.test(node.value);
-      if (node.value.includes("data-window-control")) hasControl = /\bclass=/.test(node.value);
-    }
-    if (!["ArrowFunctionExpression", "FunctionExpression"].includes(node.type)) return;
-    const attributes = new Set();
-    visit(node.body, (child, parent) => {
-      if (
-        child.type === "StringLiteral" &&
-        parent?.type === "CallExpression" &&
-        parent.arguments[1] === child
-      )
-        attributes.add(child.value);
-      if (
-        child.type === "MemberExpression" &&
-        ["className", "classList"].includes(child.property.name)
-      ) {
-        attributes.add("class");
-      }
-    });
-    if (!attributes.has("data-unfocused")) return;
-    focusEffects++;
-    assert(!attributes.has("class"), "Topbar focus updates a runtime class");
-  });
-  assert(
-    hasHeader && hasControl && focusEffects > 0,
-    "Missing Topbar static templates or focus binding",
-  );
+  verifyTopbarScript(entry);
   console.log(
     "Renderer assets: " +
       masks +

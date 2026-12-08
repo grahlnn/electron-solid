@@ -1,16 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rcedit } from "rcedit";
 import electronBinary from "electron";
+import { version } from "../package.json" with { type: "json" };
+import { retryFileOperation } from "../electron/native-files.ts";
 
-async function digest(filename) {
-  const hash = createHash("sha256");
-  for await (const data of createReadStream(filename)) hash.update(data);
-  return hash.digest("hex");
-}
+const versionStrings = {
+  ProductName: "Inka",
+  FileDescription: "Inka",
+  OriginalFilename: "Inka.exe",
+};
 
 const ignoreMissing = (error) => {
   if (error.code !== "ENOENT") throw error;
@@ -26,32 +27,27 @@ export async function prepareBrandedElectron({
   const output = join(dirname(source), "Inka.exe");
   const stamp = output + ".stamp";
   const [binary, artwork, branded, stored] = await Promise.all([
-    digest(source),
-    digest(icon),
-    digest(output).catch(ignoreMissing),
+    stat(source),
+    readFile(icon),
+    stat(output).catch(ignoreMissing),
     readFile(stamp, "utf8").catch(ignoreMissing),
   ]);
-  const inputs = { binary, artwork, product: "Inka" };
-  if (branded && stored === JSON.stringify({ ...inputs, branded })) return output;
+  const fingerprint = JSON.stringify({
+    binary: { size: binary.size, mtimeMs: binary.mtimeMs },
+    artwork: createHash("sha256").update(artwork).digest("hex"),
+    version,
+    versionStrings,
+  });
+  if (branded?.isFile() && stored === fingerprint) return output;
 
   const temporary = output + "." + randomUUID() + ".exe";
   const temporaryStamp = temporary + ".stamp";
   try {
     await copyFile(source, temporary);
-    await applyBranding(temporary, {
-      icon,
-      "version-string": {
-        ProductName: "Inka",
-        FileDescription: "Inka",
-        OriginalFilename: "Inka.exe",
-      },
-    });
-    await writeFile(
-      temporaryStamp,
-      JSON.stringify({ ...inputs, branded: await digest(temporary) }),
-    );
-    await rename(temporary, output);
-    await rename(temporaryStamp, stamp);
+    await applyBranding(temporary, { icon, "version-string": versionStrings });
+    await writeFile(temporaryStamp, fingerprint);
+    await retryFileOperation(() => rename(temporary, output), true);
+    await retryFileOperation(() => rename(temporaryStamp, stamp), true);
     return output;
   } finally {
     await Promise.all([temporary, temporaryStamp].map((file) => rm(file, { force: true })));

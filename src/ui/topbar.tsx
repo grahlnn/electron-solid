@@ -1,7 +1,7 @@
 import { Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { desktop } from "../desktop";
-import { useTheme, useWindowState } from "../desktop/window-state";
+import { reportDesktopError } from "../desktop";
+import { useDesktop, useTheme, useWindowState } from "../desktop/window-state";
 import electronIcon from "../assets/electron-icon.png";
 import {
   DropdownMenu,
@@ -41,10 +41,11 @@ export default function Topbar(props: {
   launchCount?: number;
   onStatusOpen?: () => void;
 }) {
-  const window = useWindowState();
-  const theme = useTheme();
+  const { platform, focused, maximized } = useWindowState();
+  const { themeMode, resolvedTheme } = useTheme();
+  const desktop = useDesktop();
   const run = (action: () => Promise<void>) => {
-    void action().catch(reportError);
+    void action().catch(reportDesktopError);
   };
   return (
     <header
@@ -54,7 +55,7 @@ export default function Topbar(props: {
       <div
         data-traffic-light-space=""
         class="flex items-center pl-1 data-[native]:pl-[84px] [-webkit-app-region:drag]"
-        data-native={window().platform === "darwin" ? "" : undefined}
+        data-native={platform() === "darwin" ? "" : undefined}
       >
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -90,27 +91,23 @@ export default function Topbar(props: {
         }}
       >
         <div>
-          Theme {theme().themeMode} · {theme().resolvedTheme}
+          Theme {themeMode()} · {resolvedTheme()}
         </div>
         <Show when={props.launchCount !== undefined}>
           <div>Launches {props.launchCount}</div>
         </Show>
       </div>
-      <Show when={window().platform !== "darwin"}>
+      <Show when={platform() !== "darwin"}>
         <div class="relative flex items-center [-webkit-app-region:no-drag]">
-          <WindowControl
-            label="Minimize"
-            onClick={() => run(desktop().minimize)}
-            focused={window().focused}
-          >
+          <WindowControl label="Minimize" onClick={() => run(desktop.minimize)} focused={focused()}>
             <svg aria-hidden="true" width="14" height="14" viewBox="0 0 18 18">
               <path fill="none" stroke="currentColor" stroke-width="1.5" d="M3.25 9h11.5" />
             </svg>
           </WindowControl>
           <WindowControl
-            label={window().maximized ? "Restore" : "Maximize"}
-            onClick={() => run(desktop().toggleMaximize)}
-            focused={window().focused}
+            label={maximized() ? "Restore" : "Maximize"}
+            onClick={() => run(desktop.toggleMaximize)}
+            focused={focused()}
           >
             <svg
               aria-hidden="true"
@@ -122,7 +119,7 @@ export default function Topbar(props: {
               stroke-width="1.5"
             >
               <Show
-                when={window().maximized}
+                when={maximized()}
                 fallback={<rect x="2.75" y="2.75" width="12.5" height="12.5" rx="2" />}
               >
                 <rect x="2.75" y="4.75" width="10" height="10" rx="2" />
@@ -130,12 +127,7 @@ export default function Topbar(props: {
               </Show>
             </svg>
           </WindowControl>
-          <WindowControl
-            label="Close"
-            onClick={() => run(desktop().close)}
-            focused={window().focused}
-            close
-          >
+          <WindowControl label="Close" onClick={() => run(desktop.close)} focused={focused()} close>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
               <path fill="none" stroke="currentColor" stroke-width="1.5" d="m4 4 10 10M14 4 4 14" />
             </svg>

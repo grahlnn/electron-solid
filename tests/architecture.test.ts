@@ -1,5 +1,5 @@
 import { expect, test } from "@rstest/core";
-import { checkArchitecture } from "../scripts/check-arch.mjs";
+import { checkArchitecture, verifyTopbarScript } from "../scripts/check-arch.mjs";
 
 test("orthogonal layers may import shared contracts and application may compose them", () => {
   expect(
@@ -15,6 +15,53 @@ test("orthogonal layers may import shared contracts and application may compose 
       ]),
     ),
   ).toEqual([]);
+});
+
+function topbarBundle(body: string) {
+  return `
+    (() => {
+      const header = '<header class="top" data-inka-topbar="">';
+      const control = '<button class="control" data-window-control="">';
+      ${body}
+    })();
+  `;
+}
+
+test.each([
+  'function separate() { other.className = "active"; }',
+  'const separate = function() { other.className = "active"; };',
+  'const separate = () => { other.classList.add("active"); };',
+  'const separate = { action() { other.className = "active"; } };',
+  'class Separate { action() { other.classList.add("active"); } }',
+])("ignores nested class writes outside the Topbar focus function: %s", (nested) => {
+  expect(() =>
+    verifyTopbarScript(
+      topbarBundle(`
+    const focus = () => {
+      setAttr(el, "data-unfocused", "");
+      ${nested}
+    };
+    ${nested}
+  `),
+    ),
+  ).not.toThrow();
+});
+
+test.each([
+  'el.className = "active";',
+  'el["classList"].add("active");',
+  'setAttr(el, "class", "active");',
+])("rejects runtime class writes in the same Topbar focus function: %s", (write) => {
+  expect(() =>
+    verifyTopbarScript(
+      topbarBundle(`
+      const focus = { apply() {
+        setAttr(el, "data-unfocused", "");
+        ${write}
+      } };
+    `),
+    ),
+  ).toThrow("Topbar focus updates a runtime class");
 });
 
 test("guards cover static/type/dynamic/re-export edges, cycles, literals and test globals", () => {
