@@ -139,21 +139,34 @@ test(
       const menu = page.getByRole("button", { name: "Application menu" });
       if (process.platform !== "darwin") {
         const minimize = page.getByRole("button", { name: "Minimize" });
-        const primaryId = await application.evaluate(
-          ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].id,
-        );
+        const primaryId = await application.evaluate(({ BrowserWindow, screen }) => {
+          const [primary] = BrowserWindow.getAllWindows();
+          const { x, y } = screen.getDisplayMatching(primary.getBounds()).workArea;
+          const [width, height] = primary.getMinimumSize();
+          // Leave room for the cascade on small displays.
+          primary.setBounds({ x, y, width, height });
+          return primary.id;
+        });
         await menu.click();
         const opened = application.waitForEvent("window");
         await page.getByRole("menuitem", { name: "New window", exact: true }).click();
         const second = await opened;
         await second.getByRole("heading", { name: "Inka" }).waitFor();
-        const cascade = await application.evaluate(({ BrowserWindow }, id) => {
+        const cascade = await application.evaluate(({ BrowserWindow, screen }, id) => {
           const primary = BrowserWindow.fromId(id);
           const secondary = BrowserWindow.getAllWindows().find((window) => window.id !== id);
           secondary.focus();
-          return [primary.getBounds(), secondary.getBounds()];
+          const first = primary.getNormalBounds();
+          return {
+            first,
+            second: secondary.getNormalBounds(),
+            workArea: screen.getDisplayMatching(first).workArea,
+          };
         }, primaryId);
-        assert(cascade[0].x !== cascade[1].x || cascade[0].y !== cascade[1].y);
+        assert(
+          cascade.first.x !== cascade.second.x || cascade.first.y !== cascade.second.y,
+          `Expected windows to cascade within the work area. ${JSON.stringify(cascade)}`,
+        );
         await page.mouse.move(5, 100);
         await until(
           () => minimize.evaluate((node) => getComputedStyle(node).opacity),
