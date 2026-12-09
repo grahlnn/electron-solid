@@ -2,7 +2,10 @@ import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { platform } from "./platform";
 
-export const applicationEntry = "inka://app/index.html";
+export const applicationScheme = "app";
+const applicationHost = "renderer";
+const applicationOrigin = `${applicationScheme}://${applicationHost}`;
+export const applicationEntry = `${applicationOrigin}/index.html`;
 export type AppUrlPolicy =
   | Readonly<{ mode: "development"; origin: string; protocol: "http:" | "https:" }>
   | Readonly<{ mode: "production" }>;
@@ -23,9 +26,16 @@ export function createAppUrlPolicy(devUrl?: string): AppUrlPolicy {
 
 function rendererPath(rawUrl: string): string | undefined {
   const url = URL.parse(rawUrl);
-  if (url?.protocol !== "inka:" || url.host !== "app" || url.username || url.password) return;
+  if (
+    url?.protocol !== `${applicationScheme}:` ||
+    url.host !== applicationHost ||
+    url.username ||
+    url.password ||
+    !rawUrl.startsWith(applicationOrigin)
+  )
+    return;
   // Read the original path before URL normalization removes dot segments.
-  const match = /^inka:\/\/app(\/[^?#]*)?(?:[?#].*)?$/.exec(rawUrl);
+  const match = /^(\/[^?#]*)?(?:[?#].*)?$/.exec(rawUrl.slice(applicationOrigin.length));
   if (!match) return;
   try {
     const decoded = decodeURIComponent(match[1] ?? "/");

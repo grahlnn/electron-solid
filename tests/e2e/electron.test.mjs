@@ -34,14 +34,14 @@ test(
   "built Electron loads, enforces CSP and restores window preferences",
   { timeout: 90_000 },
   async (t) => {
-    const profile = await mkdtemp(path.join(os.tmpdir(), "inka-e2e-"));
-    const packaged = process.env.INKA_E2E_PACKAGED;
+    const profile = await mkdtemp(path.join(os.tmpdir(), "electron-solid-e2e-"));
+    const packaged = process.env.APP_E2E_PACKAGED;
     let application;
     let pids = [];
     const launch = async () => {
-      const env = { ...process.env, INKA_MULTI_WINDOW: "1" };
-      delete env.INKA_CDP_PORT;
-      delete env.INKA_DEV_SERVER_URL;
+      const env = { ...process.env, APP_MULTI_WINDOW: "1" };
+      delete env.APP_CDP_PORT;
+      delete env.APP_DEV_SERVER_URL;
       application = await _electron.launch({
         executablePath: packaged ?? electron,
         args: [...(packaged ? [] : ["."]), "--user-data-dir=" + profile],
@@ -54,7 +54,7 @@ test(
         if (message.type() === "error") t.diagnostic(message.text());
       });
       await page
-        .getByRole("heading", { name: "Inka" })
+        .getByRole("heading", { name: "Electron Solid" })
         .waitFor({ timeout: 10_000 })
         .catch(async (error) => {
           t.diagnostic(
@@ -64,7 +64,8 @@ test(
         });
       const ownerData = await application.evaluate(({ app }) => app.getPath("userData"));
       assert.equal(path.resolve(ownerData).toLowerCase(), path.resolve(profile).toLowerCase());
-      assert.equal(page.url(), "inka://app/index.html");
+      assert.equal(page.url(), "app://renderer/index.html");
+      assert.equal(await page.title(), "Electron Solid");
       return page;
     };
     const close = async () => {
@@ -117,9 +118,9 @@ test(
       assert(csp.policies.includes("script-src-elem"));
       assert(csp.policies.includes("style-src-elem"));
       const response = await application.evaluate(async ({ net }) => {
-        const entry = await net.fetch("inka://app/index.html");
-        const directory = await net.fetch("inka://app/static");
-        const directoryHead = await net.fetch("inka://app/static/", { method: "HEAD" });
+        const entry = await net.fetch("app://renderer/index.html");
+        const directory = await net.fetch("app://renderer/static");
+        const directoryHead = await net.fetch("app://renderer/static/", { method: "HEAD" });
         return {
           status: entry.status,
           policy: entry.headers.get("content-security-policy"),
@@ -129,7 +130,7 @@ test(
       assert.equal(response.status, 200);
       assert.match(response.policy, /frame-ancestors 'none'/);
       assert.deepEqual(response.directories, [404, 404]);
-      const topbar = page.locator("[data-inka-topbar]");
+      const topbar = page.locator("[data-app-topbar]");
       assert.match(
         await topbar.evaluate((node) => getComputedStyle(node, "::after").maskImage),
         /linear-gradient/,
@@ -151,7 +152,7 @@ test(
         const opened = application.waitForEvent("window");
         await page.getByRole("menuitem", { name: "New window", exact: true }).click();
         const second = await opened;
-        await second.getByRole("heading", { name: "Inka" }).waitFor();
+        await second.getByRole("heading", { name: "Electron Solid" }).waitFor();
         const cascade = await application.evaluate(({ BrowserWindow, screen }, id) => {
           const primary = BrowserWindow.fromId(id);
           const secondary = BrowserWindow.getAllWindows().find((window) => window.id !== id);
@@ -213,11 +214,17 @@ test(
       );
       assert.equal(JSON.parse(await readFile(path.join(profile, "theme.json"), "utf8")), "light");
 
-      await page.getByRole("button", { name: "Open dialog" }).click();
-      await page.getByRole("dialog").waitFor();
+      await menu.click();
+      await page.getByRole("menuitem", { name: "About", exact: true }).click();
+      await page.getByRole("dialog", { name: "About Electron Solid" }).waitFor();
       assert(await page.locator("main").evaluate((node) => node.inert));
       await page.getByRole("button", { name: "Done" }).click();
       await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await until(
+        () => menu.evaluate((node) => node === document.activeElement),
+        Boolean,
+        "focus restored to application menu",
+      );
 
       await page.getByRole("button", { name: "Status" }).click();
       await page.getByText("Launches 1", { exact: true }).waitFor();
@@ -284,7 +291,7 @@ test(
   "an absent production renderer entry logs the startup error and exits 1",
   { timeout: 15_000 },
   async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "inka-missing-renderer-"));
+    const root = await mkdtemp(path.join(os.tmpdir(), "electron-solid-missing-renderer-"));
     const profile = path.join(root, "profile");
     let child;
     let exit;
@@ -295,15 +302,15 @@ test(
       await writeFile(
         path.join(root, "package.json"),
         JSON.stringify({
-          name: "inka-missing-renderer",
+          name: "electron-solid-missing-renderer",
           type: "module",
           main: "dist-electron/main.js",
         }),
       );
       await copyFile(path.resolve("dist-electron/main.js"), path.join(bundle, "main.js"));
       const env = { ...process.env };
-      delete env.INKA_DEV_SERVER_URL;
-      delete env.INKA_CDP_PORT;
+      delete env.APP_DEV_SERVER_URL;
+      delete env.APP_CDP_PORT;
       child = spawn(electron, [root, "--user-data-dir=" + profile], { env, stdio: "ignore" });
       exit = once(child, "exit");
       const [code] = await Promise.race([
@@ -317,7 +324,7 @@ test(
         (await readFile(path.join(profile, "logs", "crash.jsonl"), "utf8")).trim(),
       );
       assert.equal(entry.kind, "startup");
-      assert.match(entry.error, /Missing production renderer entry: inka:\/\/app\/index\.html/);
+      assert.match(entry.error, /Missing production renderer entry: app:\/\/renderer\/index\.html/);
     } finally {
       if (child && child.exitCode === null && child.signalCode === null) child.kill();
       await exit?.catch(() => {});
@@ -330,11 +337,11 @@ test(
   "development Electron exits when its supervisor IPC channel closes",
   { timeout: 20_000 },
   async () => {
-    const profile = await mkdtemp(path.join(os.tmpdir(), "inka-dev-e2e-"));
+    const profile = await mkdtemp(path.join(os.tmpdir(), "electron-solid-dev-e2e-"));
     const arrived = Promise.withResolvers();
     const server = createServer((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
-      response.end("<!doctype html><title>Inka dev smoke</title>");
+      response.end("<!doctype html><title>Electron Solid dev smoke</title>");
       arrived.resolve();
     });
     let child;
@@ -344,9 +351,9 @@ test(
       await once(server, "listening");
       const env = {
         ...process.env,
-        INKA_DEV_SERVER_URL: "http://127.0.0.1:" + server.address().port,
+        APP_DEV_SERVER_URL: "http://127.0.0.1:" + server.address().port,
       };
-      delete env.INKA_CDP_PORT;
+      delete env.APP_CDP_PORT;
       child = spawn(electron, [".", "--user-data-dir=" + profile], {
         env,
         stdio: ["ignore", "ignore", "inherit", "ipc"],

@@ -2,7 +2,7 @@ import type { App, BrowserWindow, BrowserWindowConstructorOptions } from "electr
 import path from "node:path";
 import type { Platform } from "../src/shared/desktop-contract";
 
-export const applicationId = "com.inka.desktop";
+export const applicationId = "com.example.electron-solid";
 
 const defaultAdapter = {
   id: "linux" as Platform,

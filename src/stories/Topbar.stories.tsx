@@ -10,7 +10,7 @@ const meta = {
 
 export default meta;
 export const Default: StoryObj<typeof meta> = {
-  args: { commands: [{ label: "About Inka", run: () => {} }] },
+  args: { commands: [{ label: "About", run: () => {} }] },
   render: (args) => (
     <WindowStateBoundary>
       <Topbar {...args} />

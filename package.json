@@ -1,9 +1,9 @@
 {
-  "name": "inka",
+  "name": "electron-solid",
   "version": "1.0.0",
   "private": true,
   "description": "A desktop application template for Electron and Solid",
-  "author": "Inka contributors",
+  "author": "Electron Solid contributors",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -63,7 +63,7 @@
     "tailwindcss": "latest",
     "typescript": "latest"
   },
-  "productName": "Inka",
+  "productName": "Electron Solid",
   "trustedDependencies": [
     "electron"
   ]

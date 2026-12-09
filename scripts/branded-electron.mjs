@@ -4,13 +4,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rcedit } from "rcedit";
 import electronBinary from "electron";
-import { version } from "../package.json" with { type: "json" };
+import manifest from "../package.json" with { type: "json" };
 import { retryFileOperation } from "../electron/native-files.ts";
+import { applicationName } from "../src/shared/application.ts";
 
+const executableName = `${manifest.name}.exe`;
 const versionStrings = {
-  ProductName: "Inka",
-  FileDescription: "Inka",
-  OriginalFilename: "Inka.exe",
+  ProductName: applicationName,
+  FileDescription: applicationName,
+  OriginalFilename: executableName,
 };
 
 const ignoreMissing = (error) => {
@@ -24,7 +26,7 @@ export async function prepareBrandedElectron({
   applyBranding = rcedit,
 } = {}) {
   if (platform !== "win32") throw new Error("Desktop executable branding is available on Windows");
-  const output = join(dirname(source), "Inka.exe");
+  const output = join(dirname(source), executableName);
   const stamp = output + ".stamp";
   const [binary, artwork, branded, stored] = await Promise.all([
     stat(source),
@@ -35,7 +37,7 @@ export async function prepareBrandedElectron({
   const fingerprint = JSON.stringify({
     binary: { size: binary.size, mtimeMs: binary.mtimeMs },
     artwork: createHash("sha256").update(artwork).digest("hex"),
-    version,
+    version: manifest.version,
     versionStrings,
   });
   if (branded?.isFile() && stored === fingerprint) return output;

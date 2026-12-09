@@ -1,6 +1,7 @@
 import electronBinary from "electron";
 import { createRsbuild, loadConfig } from "@rsbuild/core";
 import { spawn } from "node:child_process";
+import { desktopEnv } from "../src/shared/application.ts";
 import { prepareBrandedElectron } from "./branded-electron.mjs";
 import {
   parseDesktopDevConfig,
@@ -15,7 +16,7 @@ try {
     watch: watchElectronInputs,
     build: () => spawn(process.execPath, ["scripts/build-electron.mjs"], { stdio: "inherit" }),
     async startServer(signal) {
-      if (process.env.INKA_BRANDED_ELECTRON === "1" && process.platform === "win32") {
+      if (process.env[desktopEnv.brandedElectron] === "1" && process.platform === "win32") {
         binary = await prepareBrandedElectron();
       }
       const { content } = await loadConfig({ command: "dev" });
@@ -35,7 +36,11 @@ try {
     launchElectron: (devUrl) =>
       spawn(binary, ["."], {
         stdio: ["inherit", "inherit", "inherit", "ipc"],
-        env: { ...process.env, INKA_DEV_SERVER_URL: devUrl, INKA_CDP_PORT: String(cdpPort) },
+        env: {
+          ...process.env,
+          [desktopEnv.devServerUrl]: devUrl,
+          [desktopEnv.cdpPort]: String(cdpPort),
+        },
       }),
   });
   const interrupt = () => desktop.stop(130);

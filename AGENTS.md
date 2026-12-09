@@ -1,4 +1,4 @@
-# Inka
+# Electron Solid
 
 Use Bun and the checked-in lockfile. Run the local checks in `package.json` and keep dev listeners on `127.0.0.1`.
 

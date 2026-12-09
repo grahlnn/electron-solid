@@ -20,7 +20,7 @@ test("orthogonal layers may import shared contracts and application may compose 
 function topbarBundle(body: string) {
   return `
     (() => {
-      const header = '<header class="top" data-inka-topbar="">';
+      const header = '<header class="top" data-app-topbar="">';
       const control = '<button class="control" data-window-control="">';
       ${body}
     })();

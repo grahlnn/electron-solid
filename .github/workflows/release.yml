@@ -24,7 +24,7 @@ jobs:
       - run: bun run dist
       - uses: actions/upload-artifact@v7
         with:
-          name: Inka-${{ matrix.target }}
+          name: electron-solid-${{ matrix.target }}
           path: |
             release/*.exe
             release/*.dmg

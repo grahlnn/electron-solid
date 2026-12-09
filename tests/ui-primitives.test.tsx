@@ -304,9 +304,20 @@ test("focus leaves theme attributes and the open menu intact, and equal snapshot
 test("Escape cancels IME composition without dismissing the open dialog", async () => {
   const app = mount(() => <App />);
   try {
-    const trigger = await waitFor(() => getByRole(app.root, "button", { name: "Open dialog" }));
-    trigger.click();
-    const dialog = await waitFor(() => getByRole(app.root, "dialog"));
+    const trigger = await waitFor(() =>
+      getByRole(app.root, "button", { name: "Application menu" }),
+    );
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    const about = await waitFor(() => getByRole(document.body, "menuitem", { name: "About" }));
+    about.focus();
+    about.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    const dialog = await waitFor(() =>
+      getByRole(app.root, "dialog", { name: "About Electron Solid" }),
+    );
     const done = getByRole(dialog, "button", { name: "Done" });
     done.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
@@ -323,7 +334,14 @@ test("Escape cancels IME composition without dismissing the open dialog", async 
 test("commands skip composing input and repeats", () => {
   const run = rs.fn();
   const commands = applicationCommands(
-    { setTheme: run, cycleTheme: run, toggleCommands: run, openWindow: run, close: run },
+    {
+      setTheme: run,
+      cycleTheme: run,
+      toggleCommands: run,
+      openAbout: run,
+      openWindow: run,
+      close: run,
+    },
     false,
   );
   for (const details of [{ isComposing: true }, { repeat: true }, { altKey: true }, {}]) {

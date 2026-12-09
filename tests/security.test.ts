@@ -14,9 +14,9 @@ import {
 
 const prod = createAppUrlPolicy();
 const dev = createAppUrlPolicy("https://127.0.0.1:3000");
-const root = path.join(os.tmpdir(), "inka-renderer");
+const root = path.join(os.tmpdir(), "electron-solid-renderer");
 test("production document policy recognizes the application entry and checks the explicit scheme and host", () => {
-  for (const url of [applicationEntry, "inka://app/", applicationEntry + "?test=1#details"]) {
+  for (const url of [applicationEntry, "app://renderer/", applicationEntry + "?test=1#details"]) {
     expect(isAllowedAppUrl(url, prod)).toBe(true);
   }
   for (const url of [
@@ -26,25 +26,25 @@ test("production document policy recognizes the application entry and checks the
     "javascript:alert(1)",
     "data:text/plain,no",
     "about:blank",
-    "inka://other/index.html",
-    "inka://user@app/index.html",
-    "inka://app:80/index.html",
-    "inka://app/static/app.js",
+    "app://other/index.html",
+    "app://user@renderer/index.html",
+    "app://renderer:80/index.html",
+    "app://renderer/static/app.js",
   ]) {
     expect(isAllowedAppUrl(url, prod)).toBe(false);
   }
 });
 
 test("renderer protocol target must be a real regular file under the dist directory", async () => {
-  const dist = await mkdtemp(path.join(os.tmpdir(), "inka-protocol-"));
+  const dist = await mkdtemp(path.join(os.tmpdir(), "electron-solid-protocol-"));
   try {
     await mkdir(path.join(dist, "static"));
     const index = path.join(dist, "index.html");
     await writeFile(index, "<!doctype html>");
     expect(await findRendererFile(applicationEntry, dist)).toBe(await realpath(index));
-    expect(await findRendererFile("inka://app/static", dist)).toBeUndefined();
-    expect(await findRendererFile("inka://app/static/", dist)).toBeUndefined();
-    expect(await findRendererFile("inka://app/missing.js", dist)).toBeUndefined();
+    expect(await findRendererFile("app://renderer/static", dist)).toBeUndefined();
+    expect(await findRendererFile("app://renderer/static/", dist)).toBeUndefined();
+    expect(await findRendererFile("app://renderer/missing.js", dist)).toBeUndefined();
   } finally {
     await rm(dist, { recursive: true, force: true });
   }
@@ -65,8 +65,8 @@ test("development document policy requires the precise origin and no credentials
 });
 
 test("renderer files admit decoded assets and reject traversal and malformed paths", () => {
-  expect(resolveRendererFile("inka://app/", root)).toBe(path.join(root, "index.html"));
-  expect(resolveRendererFile("inka://app/static/view%20one.js", root)).toBe(
+  expect(resolveRendererFile("app://renderer/", root)).toBe(path.join(root, "index.html"));
+  expect(resolveRendererFile("app://renderer/static/view%20one.js", root)).toBe(
     path.join(root, "static", "view one.js"),
   );
   for (const name of [
@@ -79,8 +79,8 @@ test("renderer files admit decoded assets and reject traversal and malformed pat
     "%",
     "C:%5cfile",
   ]) {
-    expect(resolveRendererFile("inka://app/" + name, root)).toBeUndefined();
-    expect(isAllowedAppUrl("inka://app/" + name, prod)).toBe(false);
+    expect(resolveRendererFile("app://renderer/" + name, root)).toBeUndefined();
+    expect(isAllowedAppUrl("app://renderer/" + name, prod)).toBe(false);
   }
 });
 

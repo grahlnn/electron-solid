@@ -2,11 +2,13 @@ import { defineConfig } from "@rsbuild/core";
 import { pluginSolid } from "@rsbuild/plugin-solid";
 import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss";
 import { buildContentSecurityPolicy } from "./electron/security";
+import { applicationName } from "./src/shared/application";
 
 export default defineConfig(({ command }) => ({
   plugins: [pluginSolid(), pluginTailwindcss()],
   html: {
-    title: "inka",
+    title: applicationName,
+    favicon: "./src/assets/electron-icon.png",
     meta:
       command === "build"
         ? {

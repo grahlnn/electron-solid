@@ -45,10 +45,10 @@ function fixture(url: string | undefined = "http://127.0.0.1:3000/") {
 test.each(["", " ", "0", "-1", "65536", "abc", "3000.5", "NaN", "3e3", "0xff"])(
   "I6: rejects invalid port %j for both listeners",
   (port) => {
-    expect(() => parseDesktopDevConfig({ INKA_DEV_SERVER_PORT: port })).toThrow(
-      /INKA_DEV_SERVER_PORT/,
+    expect(() => parseDesktopDevConfig({ APP_DEV_SERVER_PORT: port })).toThrow(
+      /APP_DEV_SERVER_PORT/,
     );
-    expect(() => parseDesktopDevConfig({ INKA_CDP_PORT: port })).toThrow(/INKA_CDP_PORT/);
+    expect(() => parseDesktopDevConfig({ APP_CDP_PORT: port })).toThrow(/APP_CDP_PORT/);
   },
 );
 
@@ -56,7 +56,7 @@ test("I6: accepts defaults and the full range of decimal ports", () => {
   expect(parseDesktopDevConfig({})).toEqual({ port: 3000, cdpPort: 9222 });
   for (const port of [1, ...Array.from({ length: 70 }, (_, index) => 2 + 937 * index), 65535]) {
     expect(
-      parseDesktopDevConfig({ INKA_DEV_SERVER_PORT: String(port), INKA_CDP_PORT: String(port) }),
+      parseDesktopDevConfig({ APP_DEV_SERVER_PORT: String(port), APP_CDP_PORT: String(port) }),
     ).toEqual({ port, cdpPort: port });
   }
 });
@@ -206,7 +206,7 @@ test("a changed input manifest disconnects Electron and serializes rebuilding be
 });
 
 test("Windows branding stamps content and only edits the temporary executable", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "inka-brand-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "electron-solid-brand-"));
   try {
     const source = path.join(directory, "electron.exe");
     const icon = path.join(directory, "icon.ico");
@@ -231,7 +231,7 @@ test("Windows branding stamps content and only edits the temporary executable", 
 });
 
 test("the filesystem watcher observes manifest changes and tracks newly listed build inputs", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "inka-watch-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "electron-solid-watch-"));
   let watcher: ReturnType<typeof watchElectronInputs> | undefined;
   try {
     await Promise.all(

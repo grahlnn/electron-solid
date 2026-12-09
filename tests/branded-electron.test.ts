@@ -48,13 +48,13 @@ async function withBranding(
     output: string,
   ) => Promise<void>,
 ) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "inka-brand-audit-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "electron-solid-brand-audit-"));
   try {
     const source = path.join(root, "electron.exe");
     const icon = path.join(root, "icon.ico");
     await writeFile(source, "electron");
     await writeFile(icon, "icon");
-    await run({ source, icon, platform: "win32" }, path.join(root, "Inka.exe"));
+    await run({ source, icon, platform: "win32" }, path.join(root, "electron-solid.exe"));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -10,7 +10,7 @@ import { WorkerRpc } from "../electron/worker-rpc";
 import type { SQLiteMethods } from "../electron/sqlite-worker";
 
 test("real worker runs concurrent SQLite calls in WAL mode and persists versioned data", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "inka-sqlite-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "electron-solid-sqlite-"));
   const filename = path.join(dir, "app.sqlite");
   let rpc: WorkerRpc<SQLiteMethods> | undefined;
   try {

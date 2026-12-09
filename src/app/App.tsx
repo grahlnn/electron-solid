@@ -4,6 +4,7 @@ import { createAppSession } from "../core/app-session/machine";
 import { CoalescingTask } from "../core/scheduling/coalescing";
 import { reportDesktopError } from "../desktop";
 import { useDesktop, useTheme, useWindowState, WindowStateBoundary } from "../desktop/window-state";
+import { applicationName } from "../shared/application";
 import type { DesktopAPI, ThemeMode } from "../shared/desktop-contract";
 import { animateElement } from "../ui/animation";
 import { createObservedValue } from "../ui/dom";
@@ -63,7 +64,7 @@ function DesktopSession() {
     };
   });
   return (
-    <Show when={actor() !== undefined} fallback={<p role="status">Starting Inka…</p>}>
+    <Show when={actor() !== undefined} fallback={<p role="status">Starting…</p>}>
       <DesktopView actor={actor()!} />
     </Show>
   );
@@ -101,6 +102,7 @@ function DesktopView(props: { actor: Actor }) {
             ],
           ),
         toggleCommands: () => send({ type: "TOGGLE_COMMANDS" }),
+        openAbout: () => send({ type: "OPEN_DIALOG" }),
         openWindow: () => {
           void desktop.openWindow().catch(reportDesktopError);
         },
@@ -147,16 +149,9 @@ function DesktopView(props: { actor: Actor }) {
             </button>
           </div>
         </Show>
-        <section class="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-          <h1 class="m-0 text-5xl font-bold tracking-tight">Inka</h1>
-          <button
-            type="button"
-            class="rounded-md bg-secondary px-3 py-2"
-            onClick={() => send({ type: "OPEN_DIALOG" })}
-          >
-            Open dialog
-          </button>
-        </section>
+        <div class="grid min-h-0 flex-1 place-items-center p-8 text-center">
+          <h1 class="m-0 text-3xl font-semibold tracking-tight">{applicationName}</h1>
+        </div>
       </main>
       <Show when={overlay()}>
         <Overlay kind={overlay()!} close={() => send({ type: "DISMISS" })} commands={commands()} />
@@ -173,7 +168,9 @@ function Overlay(props: {
   const animation = animateElement(() => ({ opacity: 1 }));
   let dialog: HTMLDialogElement;
   onSettled(() => {
-    const previous = document.activeElement;
+    const active = document.activeElement;
+    const trigger = active?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+    const previous = trigger ? document.getElementById(trigger) : active;
     dialog.querySelector("button")?.focus();
     return () => {
       if (previous instanceof HTMLElement) queueMicrotask(() => previous.focus());
@@ -192,9 +189,12 @@ function Overlay(props: {
         class="static m-0 w-80 rounded-lg border border-border bg-card p-5 text-foreground opacity-0 shadow-xl"
       >
         <h2 id="overlay-title" class="mb-3 text-lg font-semibold">
-          {props.kind === "commands" ? "Command palette" : "Dialog"}
+          {props.kind === "commands" ? "Command palette" : `About ${applicationName}`}
         </h2>
-        <Show when={props.kind === "commands"}>
+        <Show
+          when={props.kind === "commands"}
+          fallback={<p>A desktop template for Electron and Solid.</p>}
+        >
           <For each={props.commands.filter((command) => command.label !== "Command palette")}>
             {(command) => (
               <button

@@ -2,8 +2,10 @@ import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync, watch as watchFileSystem } from "node:fs";
 import path from "node:path";
+import { desktopEnv } from "../src/shared/application.ts";
 
-function parsePort(raw: string | undefined, fallback: number, name: string): number {
+function parsePort(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name];
   if (raw === undefined) return fallback;
   const port = Number(raw);
   if (!/^\d+$/.test(raw) || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -14,8 +16,8 @@ function parsePort(raw: string | undefined, fallback: number, name: string): num
 
 export function parseDesktopDevConfig(env: NodeJS.ProcessEnv) {
   return {
-    port: parsePort(env.INKA_DEV_SERVER_PORT, 3000, "INKA_DEV_SERVER_PORT"),
-    cdpPort: parsePort(env.INKA_CDP_PORT, 9222, "INKA_CDP_PORT"),
+    port: parsePort(env, desktopEnv.devServerPort, 3000),
+    cdpPort: parsePort(env, desktopEnv.cdpPort, 9222),
   };
 }
 

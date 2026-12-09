@@ -4,6 +4,7 @@ type Actions = {
   setTheme: (theme: ThemeMode) => void;
   cycleTheme: () => void;
   toggleCommands: () => void;
+  openAbout: () => void;
   openWindow: () => void;
   close: () => void;
 };
@@ -16,6 +17,7 @@ export function applicationCommands(actions: Actions, canOpenWindow: boolean) {
     { label: "Light theme", run: () => actions.setTheme("light") },
     { label: "Dark theme", run: () => actions.setTheme("dark") },
     ...(canOpenWindow ? [{ label: "New window", key: "n", run: actions.openWindow }] : []),
+    { label: "About", run: actions.openAbout },
     { label: "Close window", key: "w", run: actions.close },
   ];
 }

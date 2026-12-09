@@ -22,7 +22,7 @@ test("Windows transient file errors retry in order while other failures surface"
 });
 
 test("atomic replacement and serial drain recover from a rejected job", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "inka-files-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "electron-solid-files-"));
   try {
     const file = path.join(dir, "config.json");
     const queue = new SerialWork();

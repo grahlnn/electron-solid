@@ -14,7 +14,7 @@ import { offsetWindowPosition } from "../electron/window-placement";
 
 class FakeContents extends EventEmitter {
   destroyed = false;
-  mainFrame = { url: "inka://app/index.html", detached: false, send: rs.fn() };
+  mainFrame = { url: "app://renderer/index.html", detached: false, send: rs.fn() };
   isDestroyed = () => this.destroyed;
   getURL = () => this.mainFrame.url;
   send = rs.fn();
@@ -149,7 +149,7 @@ test("application shutdown prevents repeated quits until every cleanup task sett
 });
 
 test("geometry recovers into a surviving work area and cascades away from existing top-left positions", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "inka-geometry-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "electron-solid-geometry-"));
   try {
     const filename = path.join(directory, "window.json");
     const area = { x: -1000, y: 0, width: 1000, height: 720 };
@@ -200,7 +200,7 @@ test("geometry recovers into a surviving work area and cascades away from existi
 });
 
 test("theme store serializes writes and deduplicates native updates", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "inka-theme-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "electron-solid-theme-"));
   const native = Object.assign(new EventEmitter(), {
     themeSource: "system",
     shouldUseDarkColors: false,
@@ -233,7 +233,7 @@ test("theme store serializes writes and deduplicates native updates", async () =
 });
 
 test("crash log rotates bounded JSONL records and remains safe when the sink is unavailable", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "inka-crash-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "electron-solid-crash-"));
   try {
     const log = crashLogger(directory, 256);
     for (let index = 0; index < 10; index++)
@@ -253,11 +253,11 @@ test("crash log rotates bounded JSONL records and remains safe when the sink is 
 });
 
 test("main validates the IPC owner and defers close, denies permissions and focuses the singleton", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "inka-main-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "electron-solid-main-"));
   try {
     rs.resetModules();
-    rs.stubEnv("INKA_DEV_SERVER_URL", "http://127.0.0.1:33123/");
-    rs.stubEnv("INKA_MULTI_WINDOW", "1");
+    rs.stubEnv("APP_DEV_SERVER_URL", "http://127.0.0.1:33123/");
+    rs.stubEnv("APP_MULTI_WINDOW", "1");
     const ready = Promise.withResolvers<void>();
     const app = Object.assign(new EventEmitter(), {
       isPackaged: false,
@@ -266,7 +266,7 @@ test("main validates the IPC owner and defers close, denies permissions and focu
       requestSingleInstanceLock: rs.fn(() => true),
       getPath: () => directory,
       setAppUserModelId: rs.fn(),
-      getName: () => "Inka",
+      getName: () => "Electron Solid",
       quit: rs.fn(),
       exit: rs.fn(),
     });

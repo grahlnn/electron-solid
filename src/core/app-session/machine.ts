@@ -10,7 +10,7 @@ export type SetTheme = (mode: ThemeMode, signal: AbortSignal) => Promise<unknown
 export class DesktopThemeService extends Context.Service<
   DesktopThemeService,
   { readonly setTheme: SetTheme }
->()("inka/DesktopThemeService") {}
+>()("electron-solid/DesktopThemeService") {}
 
 const theme = createEffectLogic({
   effect: ({ input }: { input: ThemeMode }) =>
@@ -78,7 +78,7 @@ const sessionActor = createEffectActor(appSessionMachine);
 class AppSession extends Context.Service<
   AppSession,
   { readonly actor: Effect.Success<typeof sessionActor> }
->()("inka/AppSession") {}
+>()("electron-solid/AppSession") {}
 
 export function createAppSession(setTheme: SetTheme) {
   const desktop = Layer.succeed(DesktopThemeService, { setTheme });

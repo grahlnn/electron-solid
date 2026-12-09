@@ -14,6 +14,7 @@ import type { IpcMainInvokeEvent } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { applicationName, desktopEnv } from "../src/shared/application";
 import {
   desktopEvents,
   isThemeMode,
@@ -26,6 +27,7 @@ import { platform } from "./platform";
 import { rendererIncarnations } from "./renderer-incarnation";
 import {
   applicationEntry,
+  applicationScheme,
   buildContentSecurityPolicy,
   createAppUrlPolicy,
   findRendererFile,
@@ -39,17 +41,17 @@ import { offsetWindowPosition } from "./window-placement";
 import { openThemeStore } from "./theme-store";
 import { WorkerRpc } from "./worker-rpc";
 
-const developmentUrl = !app.isPackaged ? process.env.INKA_DEV_SERVER_URL : undefined;
+const developmentUrl = !app.isPackaged ? process.env[desktopEnv.devServerUrl] : undefined;
 const policy = createAppUrlPolicy(developmentUrl);
 const dist = path.resolve(import.meta.dirname, "../dist");
 const icon = path.join(import.meta.dirname, platform.icon);
-const canOpenWindow = process.env.INKA_MULTI_WINDOW === "1";
-const cdpPort = process.env.INKA_CDP_PORT;
+const canOpenWindow = process.env[desktopEnv.multiWindow] === "1";
+const cdpPort = process.env[desktopEnv.cdpPort];
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([
   {
-    scheme: "inka",
+    scheme: applicationScheme,
     privileges: {
       standard: true,
       secure: true,
@@ -61,7 +63,7 @@ protocol.registerSchemesAsPrivileged([
 
 if (cdpPort !== undefined) {
   if (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535) {
-    throw new Error("INKA_CDP_PORT must be an integer from 1 to 65535");
+    throw new Error(`${desktopEnv.cdpPort} must be an integer from 1 to 65535`);
   }
   app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
   app.commandLine.appendSwitch("remote-debugging-port", cdpPort);
@@ -82,7 +84,7 @@ else {
     .then(() => start(userData, log))
     .catch((error: unknown) => {
       log("startup", error);
-      console.error("Inka startup failed", error);
+      console.error(`${applicationName} startup failed`, error);
       app.exit(1);
     });
 }
@@ -215,6 +217,7 @@ async function start(userData: string, log: ReturnType<typeof installCrashLog>) 
       minHeight: Math.min(600, bounds.height),
       show: false,
       ...platform.windowChrome,
+      title: applicationName,
       icon,
       backgroundColor: theme.snapshot().resolvedTheme === "dark" ? "#0a0a0a" : "#f5f8fa",
       webPreferences: {
@@ -328,7 +331,7 @@ function configureSession() {
     });
     return;
   }
-  current.protocol.handle("inka", async ({ url, method }) => {
+  current.protocol.handle(applicationScheme, async ({ url, method }) => {
     const file =
       method === "GET" || method === "HEAD" ? await findRendererFile(url, dist) : undefined;
     if (!file) return new Response(null, { status: 404 });

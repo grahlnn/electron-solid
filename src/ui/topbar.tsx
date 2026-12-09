@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { reportDesktopError } from "../desktop";
 import { useDesktop, useTheme, useWindowState } from "../desktop/window-state";
 import electronIcon from "../assets/electron-icon.png";
+import { applicationName } from "../shared/application";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,7 +51,7 @@ export default function Topbar(props: {
   return (
     <header
       class="relative z-100 flex h-8 w-full flex-none select-none before:absolute before:inset-0 before:-z-10 before:bg-linear-to-b before:from-background before:to-background/60 before:transition-colors before:duration-500 after:absolute after:inset-0 after:-z-10 after:backdrop-blur-[16px] after:[mask-image:linear-gradient(to_bottom,rgba(0,0,0,1)_0%,rgba(0,0,0,0)_100%)]"
-      data-inka-topbar=""
+      data-app-topbar=""
     >
       <div
         data-traffic-light-space=""
@@ -63,7 +64,7 @@ export default function Topbar(props: {
             class="flex h-full items-center gap-1 px-2 [-webkit-app-region:no-drag] hover:bg-foreground/5"
           >
             <img class="size-4 shrink-0" src={electronIcon} alt="" draggable={false} />
-            <span>Inka</span>
+            <span>{applicationName}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <For each={props.commands}>

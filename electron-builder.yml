@@ -1,5 +1,5 @@
-appId: com.inka.desktop
-productName: Inka
+appId: com.example.electron-solid
+productName: Electron Solid
 asar: true
 npmRebuild: false
 directories:

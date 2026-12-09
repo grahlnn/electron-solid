@@ -187,7 +187,7 @@ export function verifyTopbarScript(entry) {
   let focusEffects = 0;
   visit(tree, (node) => {
     if (node.type === "StringLiteral" && node.value.startsWith("<")) {
-      if (node.value.includes("data-inka-topbar")) hasHeader = /\bclass=/.test(node.value);
+      if (node.value.includes("data-app-topbar")) hasHeader = /\bclass=/.test(node.value);
       if (node.value.includes("data-window-control")) hasControl = /\bclass=/.test(node.value);
     }
     if (!functionTypes.has(node.type)) return;
@@ -226,10 +226,10 @@ function verifyDist() {
   const masks = css.match(/(?:^|[;{])(?:-webkit-)?mask-image:linear-gradient\(/g)?.length ?? 0;
   assert(masks > 0, "Missing the compiled Topbar mask-image gradient");
   assert(
-    !/ink-app-region-|after\\:(?:from-transparent|via-transparent|to-white)/.test(css),
+    !/app-region-|after\\:(?:from-transparent|via-transparent|to-white)/.test(css),
     "Found dead Topbar CSS utilities",
   );
-  const entry = readAssets("static/js/*.js").find((script) => script.includes("data-inka-topbar"));
+  const entry = readAssets("static/js/*.js").find((script) => script.includes("data-app-topbar"));
   assert(entry, "Missing compiled Topbar");
   verifyTopbarScript(entry);
   console.log(

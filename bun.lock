@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "inka",
+      "name": "electron-solid",
       "dependencies": {
         "@kobalte/core": "2.1.0",
         "@solidjs/web": "next",
