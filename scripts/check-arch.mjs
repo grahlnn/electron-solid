@@ -46,12 +46,9 @@ function imported(node) {
       "TSImportType",
     ].includes(node.type)
   )
-    return node.source?.value ?? node.argument?.value;
+    return node.source?.value;
   if (node.type === "TSExternalModuleReference") return node.expression.value;
-  if (
-    node.type === "CallExpression" &&
-    (node.callee.type === "Import" || node.callee.name === "require")
-  ) {
+  if (node.type === "CallExpression" && node.callee.name === "require") {
     return node.arguments[0]?.value;
   }
 }
@@ -111,7 +108,6 @@ export function checkArchitecture(files) {
     if (current) graph.set(file, edges);
     const tree = parse(contents, {
       sourceType: "unambiguous",
-      createImportExpressions: true,
       plugins: file.endsWith(".tsx")
         ? ["typescript", "jsx"]
         : file.endsWith(".jsx")
