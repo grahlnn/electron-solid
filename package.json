@@ -17,6 +17,8 @@
     "lint": "rslint",
     "preview": "rsbuild preview",
     "storybook": "storybook dev --host 127.0.0.1 -p 6006",
+    "pretest": "install-electron",
+    "pretest:watch": "install-electron",
     "test": "rstest run",
     "test:e2e": "node --test tests/e2e/electron.test.mjs",
     "test:watch": "rstest --watch",
