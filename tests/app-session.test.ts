@@ -1,7 +1,7 @@
 import { expect, test } from "@rstest/core";
-import { testPaths } from "@xstate/test";
+import { testPaths } from "@xstate/test/paths";
 import { waitFor } from "xstate";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { appSessionMachine, createAppSession } from "../src/core/app-session/machine";
 import type { ThemeMode } from "../src/shared/desktop-contract";
 
@@ -9,7 +9,7 @@ test("generated paths cover theme transitions and overlay commands", async () =>
   const { coverage, results } = await testPaths(appSessionMachine, {
     pathGenerator: "edges",
     serializeState: (snapshot) => JSON.stringify([snapshot.value, snapshot.context.overlay]),
-    events: { SET_THEME: fc.constant({ mode: "dark" as const }) },
+    cases: { SET_THEME: [{ mode: "dark" }] },
   });
   expect(results.length).toBeGreaterThan(2);
   expect(coverage.states.covered).toHaveLength(3);
@@ -19,7 +19,7 @@ test("generated paths cover theme transitions and overlay commands", async () =>
 
 test("latest theme wins, old effects abort and disposal is idempotent", async () => {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.array(fc.constantFrom<ThemeMode>("light", "dark", "system"), {
         minLength: 2,
         maxLength: 8,
